@@ -224,3 +224,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+data/
+experiments/
+/Users/deepanshu/Documents/MY_github/scholar-agent/01_data_download_prepare.ipynb
+/Users/deepanshu/Documents/MY_github/scholar-agent/02_baseline.ipynb
