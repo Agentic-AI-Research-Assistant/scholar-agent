@@ -1,0 +1,22 @@
+# scholar-agent dependencies
+# Install with: pip install -r requirements.txt
+# Each member adds what their component needs, under their own heading.
+
+# --- Shared ---
+numpy>=1.24
+tqdm>=4.65
+
+# --- Entity extraction  ---
+torch>=2.1
+transformers>=4.40
+accelerate>=0.26          # required by the Hugging Face Trainer
+scikit-learn>=1.3         # metrics and train-set class-weight helpers
+
+# --- Retrieval ---
+
+
+# --- Claim verification ---
+
+
+# --- Agent / interface ---
+
