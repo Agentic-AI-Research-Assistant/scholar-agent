@@ -22,6 +22,13 @@ Outputs (in --output-dir/<run-name>/):
     config.json     All arguments, the label list and the class weights
     dev_results.json, test_results.json
     dev_report.txt, test_report.txt
+    run_summary.json  Best epoch, best dev strict F1 and training time
+
+Flags used by grid_search.py:
+    --skip-test       Do not evaluate on test (hyperparameter search must
+                      never look at test results)
+    --no-save-model   Do not save the final model (checkpoints are always
+                      deleted at the end; the model/ folder is what is kept)
 
 Usage:
     # Smoke test: a few sentences, one epoch, just checks the pipeline runs
@@ -34,6 +41,8 @@ Usage:
 
 import argparse
 import json
+import shutil
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -255,6 +264,30 @@ def full_evaluation(trainer, dataset, id2label, name, out_dir):
     return results
 
 
+def write_run_summary(trainer, train_seconds, out_dir):
+    """
+    Save the selected epoch, its dev score and the training time.
+
+    The best epoch is read from the Trainer's log history: it is the
+    evaluation with the highest dev strict F1.
+
+    Args:
+        trainer (Trainer): Trainer after training has finished.
+        train_seconds (float): Wall-clock training time in seconds.
+        out_dir (Path): Run folder to write run_summary.json into.
+    """
+    evals = [e for e in trainer.state.log_history if "eval_strict_f1" in e]
+    best = max(evals, key=lambda e: e["eval_strict_f1"])
+    summary = {
+        "best_epoch": best["epoch"],
+        "best_dev_strict_f1": best["eval_strict_f1"],
+        "total_epochs": evals[-1]["epoch"],
+        "dev_strict_f1_by_epoch": [e["eval_strict_f1"] for e in evals],
+        "train_seconds": round(train_seconds, 1),
+    }
+    (out_dir / "run_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+
+
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
@@ -280,6 +313,10 @@ def parse_args():
     p.add_argument("--warmup-ratio", type=float, default=0.1)
     p.add_argument("--max-length", type=int, default=256)
     p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--skip-test", action="store_true",
+                   help="Do not evaluate on test (used during hyperparameter search)")
+    p.add_argument("--no-save-model", action="store_true",
+                   help="Do not save the final model (used during hyperparameter search)")
     p.add_argument("--smoke-test", action="store_true",
                    help="Train on a few sentences for one epoch to check the pipeline")
     return p.parse_args()
@@ -354,15 +391,27 @@ def main():
         class_weights=class_weights,
     )
 
+    start = time.time()
     trainer.train()
+    train_seconds = time.time() - start
 
     # Save the selected model and tokenizer together for inference
-    trainer.save_model(str(out_dir / "model"))
-    tokenizer.save_pretrained(str(out_dir / "model"))
+    if not args.no_save_model:
+        trainer.save_model(str(out_dir / "model"))
+        tokenizer.save_pretrained(str(out_dir / "model"))
 
-    # Dev for analysis, then test once with the selected checkpoint
+    # Dev for analysis; test only when this is not a hyperparameter-search run
     full_evaluation(trainer, to_model_inputs(splits["dev"]), id2label, "dev", out_dir)
-    full_evaluation(trainer, to_model_inputs(splits["test"]), id2label, "test", out_dir)
+    if not args.skip_test:
+        full_evaluation(trainer, to_model_inputs(splits["test"]), id2label, "test", out_dir)
+
+    # Record which epoch was selected, so undertraining is easy to spot
+    write_run_summary(trainer, train_seconds, out_dir)
+
+    # Checkpoints are large and only needed during training; the selected
+    # model has already been saved to model/ (unless --no-save-model)
+    shutil.rmtree(out_dir / "checkpoints", ignore_errors=True)
+
     print(f"\nRun saved to {out_dir}")
 
 
