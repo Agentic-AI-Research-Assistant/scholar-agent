@@ -1,0 +1,22 @@
+Scheme     Precision  Recall     F1     COR   INC   PAR   MIS   SPU
+strict        0.244   0.514   0.331    413   380     0    11   897
+exact         0.301   0.633   0.408    509   284     0    11   897
+partial       0.385   0.810   0.522    509     0   284    11   897
+type          0.352   0.740   0.477    595   198     0    11   897
+
+Strict, per type      Precision  Recall     F1   Support
+Task                      0.154   0.323   0.209      127
+Method                    0.387   0.512   0.440      213
+Metric                    0.139   0.526   0.220       38
+Material                  0.206   0.557   0.301       70
+OtherScientificTerm       0.196   0.392   0.261      209
+Generic                   0.313   0.830   0.454      147
+Macro average                             0.314
+
+Error scenarios (lecture I-VI)
+  correct                      413
+  spurious                     897
+  missing                       11
+  wrong_type                    96
+  wrong_boundary               182
+  wrong_boundary_and_type      102
