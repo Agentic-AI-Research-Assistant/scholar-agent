@@ -232,3 +232,4 @@ experiments/
 CLAUDE.md
 *.claude
 checkpoints/
+.DS_Store
