@@ -353,8 +353,10 @@ def main():
     class_weights = compute_class_weights(splits["train"], len(labels), args.class_weights)
 
     # Save every setting needed to reproduce this run
+    # The mode and the computed weight values are stored under separate keys
     config = {**{k: str(v) for k, v in vars(args).items()}, "labels": labels,
-              "class_weights": class_weights.tolist() if class_weights is not None else None}
+              "class_weight_mode": args.class_weights,
+              "class_weight_values": class_weights.tolist() if class_weights is not None else None}
     (out_dir / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
 
     model = AutoModelForTokenClassification.from_pretrained(
