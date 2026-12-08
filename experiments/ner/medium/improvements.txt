@@ -1,0 +1,22 @@
+
+=== dev ===
+mode     variant                          strict_f1          macro_f1     Metric_recall         Metric_f1          spurious
+none     single/argmax                0.649 ± 0.005     0.644 ± 0.009     0.658 ± 0.042     0.643 ± 0.053          150 ± 11
+none     single/constrained           0.669 ± 0.008     0.664 ± 0.010     0.663 ± 0.051     0.664 ± 0.056          122 ± 11
+none     ensemble/argmax                      0.663             0.660             0.658             0.658               137
+none     ensemble/constrained                 0.686             0.680             0.658             0.649               111
+sqrt     single/argmax                0.653 ± 0.006     0.652 ± 0.008     0.684 ± 0.059     0.678 ± 0.024          153 ± 10
+sqrt     single/constrained           0.671 ± 0.002     0.667 ± 0.004     0.684 ± 0.059     0.680 ± 0.019           126 ± 8
+sqrt     ensemble/argmax                      0.681             0.679             0.711             0.711               136
+sqrt     ensemble/constrained                 0.693             0.689             0.711             0.711               121
+
+=== test ===
+mode     variant                          strict_f1          macro_f1     Metric_recall         Metric_f1          spurious
+none     single/argmax                0.639 ± 0.005     0.643 ± 0.007     0.662 ± 0.053     0.643 ± 0.021          294 ± 29
+none     single/constrained           0.654 ± 0.006     0.655 ± 0.009     0.645 ± 0.054     0.646 ± 0.024          246 ± 24
+none     ensemble/argmax                      0.658             0.662             0.662             0.648               272
+none     ensemble/constrained                 0.671             0.675             0.676             0.676               227
+sqrt     single/argmax                0.639 ± 0.008     0.643 ± 0.009     0.670 ± 0.059     0.647 ± 0.025          294 ± 12
+sqrt     single/constrained           0.655 ± 0.007     0.658 ± 0.006     0.668 ± 0.053     0.655 ± 0.017           247 ± 7
+sqrt     ensemble/argmax                      0.661             0.667             0.690             0.676               267
+sqrt     ensemble/constrained                 0.675             0.681             0.704             0.694               225

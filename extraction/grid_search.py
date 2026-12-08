@@ -24,11 +24,19 @@ restarted with the same command and continues where it stopped.
 Rerunning 'search' after adding configurations to EXTRA_CONFIGS trains
 only the new ones.
 
-Usage (from the repo root):
-    python -m extraction.grid_search search
-    python -m extraction.grid_search summarize
-    python -m extraction.grid_search final
-    python -m extraction.grid_search report
+Profiles:
+    Each profile names a model, its grid and where its runs are saved, so
+    different models never overwrite each other's results.
+        mini    prajjwal1/bert-mini, full grid, all three weighting modes
+                (results in experiments/ner/)
+        medium  prajjwal1/bert-medium, smaller grid, 'none' and 'sqrt'
+                (results in experiments/ner/medium/)
+
+Usage (from the repo root; --profile defaults to mini):
+    python -m extraction.grid_search search    [--profile medium]
+    python -m extraction.grid_search summarize [--profile medium]
+    python -m extraction.grid_search final     [--profile medium]
+    python -m extraction.grid_search report    [--profile medium]
 """
 
 import argparse
@@ -77,6 +85,51 @@ ROOT = Path("experiments/ner")
 GRID_DIR = ROOT / "grid"
 FINAL_DIR = ROOT / "final"
 
+# Smaller grid for bert-medium (about 4-8x slower per run than bert-mini).
+# Lower learning rates, because larger models usually prefer them; long
+# training, because bert-mini needed it; one batch size, because batch
+# size made no difference for bert-mini.
+MEDIUM_GRID = {
+    "learning_rate": [5e-5, 1e-4, 2e-4],
+    "epochs": [20, 40],
+    "batch_size": [16],
+}
+
+# Everything that differs between models. 'inverse' is left out for
+# bert-medium because it was clearly worse than 'none' and 'sqrt' on mini.
+PROFILES = {
+    "mini": {
+        "model_name": "prajjwal1/bert-mini",
+        "root": ROOT,
+        "grid": GRID,
+        "extra": EXTRA_CONFIGS,
+        "modes": WEIGHT_MODES,
+    },
+    "medium": {
+        "model_name": "prajjwal1/bert-medium",
+        "root": ROOT / "medium",
+        "grid": MEDIUM_GRID,
+        "extra": [(3e-5, 40, 16), (5e-5, 60, 16)],
+        "modes": ("none", "sqrt"),
+    },
+}
+
+
+def get_profile(name):
+    """
+    Return the settings of a profile, with its run folders filled in.
+
+    Args:
+        name (str): Profile name, a key of PROFILES.
+
+    Returns:
+        dict: model_name, root, grid, extra, modes, grid_dir and final_dir.
+    """
+    profile = dict(PROFILES[name])
+    profile["grid_dir"] = profile["root"] / "grid"
+    profile["final_dir"] = profile["root"] / "final"
+    return profile
+
 # Entity types highlighted in the final report (the rare classes)
 RARE_TYPES = ("Metric", "Material")
 
@@ -101,7 +154,7 @@ def config_name(mode, lr, epochs, batch_size):
     return f"{mode}_lr{lr:g}_ep{epochs}_bs{batch_size}"
 
 
-def run_training(run_dir, mode, lr, epochs, batch_size, seed, search):
+def run_training(run_dir, mode, lr, epochs, batch_size, seed, search, model_name):
     """
     Train one model by calling train_ner.py, unless it already finished.
 
@@ -113,6 +166,7 @@ def run_training(run_dir, mode, lr, epochs, batch_size, seed, search):
         batch_size (int): Training batch size.
         seed (int): Random seed.
         search (bool): True for grid-search runs (dev only, no model saved).
+        model_name (str): Hugging Face model to fine-tune.
 
     Returns:
         str: 'done', 'skipped' or 'failed'.
@@ -125,6 +179,7 @@ def run_training(run_dir, mode, lr, epochs, batch_size, seed, search):
         sys.executable, "-m", "extraction.train_ner",
         "--output-dir", str(run_dir.parent),
         "--run-name", run_dir.name,
+        "--model-name", model_name,
         "--class-weights", mode,
         "--learning-rate", str(lr),
         "--epochs", str(epochs),
@@ -141,17 +196,18 @@ def run_training(run_dir, mode, lr, epochs, batch_size, seed, search):
     return "done" if result.returncode == 0 else "failed"
 
 
-def run_many(jobs, search):
+def run_many(jobs, search, model_name):
     """
     Run a list of training jobs, printing progress and an ETA.
 
     Args:
         jobs (list[tuple]): (run_dir, mode, lr, epochs, batch_size, seed).
         search (bool): Passed on to run_training().
+        model_name (str): Passed on to run_training().
     """
     start, finished = time.time(), 0
     for i, job in enumerate(jobs, 1):
-        status = run_training(*job, search=search)
+        status = run_training(*job, search=search, model_name=model_name)
         if status == "done":
             finished += 1
 
@@ -164,27 +220,29 @@ def run_many(jobs, search):
             print(f"    See {job[0] / 'train.log'} for the error")
 
 
-def cmd_search(_args):
+def cmd_search(args):
     """
     Run every grid configuration, for every weighting mode and grid seed.
     """
+    prof = get_profile(args.profile)
     jobs = []
-    for mode in WEIGHT_MODES:
+    for mode in prof["modes"]:
         # Full grid plus the extension; finished runs are skipped
-        configs = list(itertools.product(*GRID.values())) + EXTRA_CONFIGS
+        configs = list(itertools.product(*prof["grid"].values())) + prof["extra"]
         for lr, epochs, bs in configs:
             for seed in GRID_SEEDS:
                 name = f"{config_name(mode, lr, epochs, bs)}_s{seed}"
-                jobs.append((GRID_DIR / name, mode, lr, epochs, bs, seed))
-    print(f"Grid search: {len(jobs)} runs (dev only)\n", flush=True)
-    run_many(jobs, search=True)
+                jobs.append((prof["grid_dir"] / name, mode, lr, epochs, bs, seed))
+    print(f"Grid search ({prof['model_name']}): {len(jobs)} runs (dev only)\n", flush=True)
+    run_many(jobs, search=True, model_name=prof["model_name"])
 
 
-def cmd_final(_args):
+def cmd_final(args):
     """
     Retrain each mode's best configuration with the final seeds.
     """
-    best_path = ROOT / "best_configs.json"
+    prof = get_profile(args.profile)
+    best_path = prof["root"] / "best_configs.json"
     if not best_path.exists():
         sys.exit("No best_configs.json found. Run 'summarize' after the search first.")
     best = json.loads(best_path.read_text(encoding="utf-8"))
@@ -193,10 +251,10 @@ def cmd_final(_args):
     for mode, cfg in best.items():
         for seed in FINAL_SEEDS:
             name = f"{config_name(mode, cfg['learning_rate'], cfg['epochs'], cfg['batch_size'])}_s{seed}"
-            jobs.append((FINAL_DIR / name, mode, cfg["learning_rate"],
+            jobs.append((prof["final_dir"] / name, mode, cfg["learning_rate"],
                          cfg["epochs"], cfg["batch_size"], seed))
-    print(f"Final runs: {len(jobs)} runs (dev and test)\n", flush=True)
-    run_many(jobs, search=False)
+    print(f"Final runs ({prof['model_name']}): {len(jobs)} runs (dev and test)\n", flush=True)
+    run_many(jobs, search=False, model_name=prof["model_name"])
 
 
 # ---------------------------------------------------------------------------
@@ -247,7 +305,7 @@ def read_runs(folder):
     Collect the settings and results of every finished run in a folder.
 
     Args:
-        folder (Path): GRID_DIR or FINAL_DIR.
+        folder (Path): A profile's grid_dir or final_dir.
 
     Returns:
         list[dict]: One record per finished run, with its settings,
@@ -273,13 +331,15 @@ def read_runs(folder):
     return records
 
 
-def cmd_summarize(_args):
+def cmd_summarize(args):
     """
     Rank grid configurations by mean dev strict F1 and save the best per mode.
     """
-    runs = read_runs(GRID_DIR)
+    prof = get_profile(args.profile)
+    root = prof["root"]
+    runs = read_runs(prof["grid_dir"])
     if not runs:
-        sys.exit(f"No finished runs in {GRID_DIR}.")
+        sys.exit(f"No finished runs in {prof['grid_dir']}.")
 
     # Group the seeds of each configuration together
     groups = defaultdict(list)
@@ -299,14 +359,14 @@ def cmd_summarize(_args):
     rows.sort(key=lambda r: (r["mode"], -r["dev_strict_f1_mean"]))
 
     # Full table for the report
-    with open(ROOT / "grid_summary.csv", "w", newline="", encoding="utf-8") as f:
+    with open(root / "grid_summary.csv", "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=rows[0].keys())
         writer.writeheader()
         writer.writerows(rows)
 
     # Best configuration per mode (only configurations with all seeds count)
     best = {}
-    for mode in WEIGHT_MODES:
+    for mode in prof["modes"]:
         complete = [r for r in rows if r["mode"] == mode and r["seeds"] == len(GRID_SEEDS)]
         if not complete:
             continue
@@ -319,17 +379,19 @@ def cmd_summarize(_args):
         best[mode] = {k: top[k] for k in ("learning_rate", "epochs", "batch_size",
                                           "dev_strict_f1_mean", "dev_strict_f1_std")}
 
-    (ROOT / "best_configs.json").write_text(json.dumps(best, indent=2), encoding="utf-8")
-    print(f"\nFull table: {ROOT / 'grid_summary.csv'}\nBest configs: {ROOT / 'best_configs.json'}")
+    (root / "best_configs.json").write_text(json.dumps(best, indent=2), encoding="utf-8")
+    print(f"\nFull table: {root / 'grid_summary.csv'}\nBest configs: {root / 'best_configs.json'}")
 
 
-def cmd_report(_args):
+def cmd_report(args):
     """
     Average the final runs' test results per weighting mode.
     """
-    runs = [r for r in read_runs(FINAL_DIR) if "test" in r]
+    prof = get_profile(args.profile)
+    root = prof["root"]
+    runs = [r for r in read_runs(prof["final_dir"]) if "test" in r]
     if not runs:
-        sys.exit(f"No finished final runs in {FINAL_DIR}.")
+        sys.exit(f"No finished final runs in {prof['final_dir']}.")
 
     by_mode = defaultdict(list)
     for r in runs:
@@ -350,7 +412,7 @@ def cmd_report(_args):
             extractors[f"{t}_{metric}"] = lambda res, t=t, m=metric: res["per_type"][t][m]
 
     rows = []
-    for mode in WEIGHT_MODES:
+    for mode in prof["modes"]:
         members = by_mode.get(mode)
         if not members:
             continue
@@ -360,7 +422,7 @@ def cmd_report(_args):
             row[f"{name}_mean"], row[f"{name}_std"] = round(m, 4), round(s, 4)
         rows.append(row)
 
-    with open(ROOT / "final_summary.csv", "w", newline="", encoding="utf-8") as f:
+    with open(root / "final_summary.csv", "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=rows[0].keys())
         writer.writeheader()
         writer.writerows(rows)
@@ -373,7 +435,7 @@ def cmd_report(_args):
     for h in headline:
         cells = "".join(f"{r[h + '_mean']:>11.3f} ± {r[h + '_std']:<6.3f}" for r in rows)
         print(f"{h:<18}{cells}")
-    print(f"\nFull table: {ROOT / 'final_summary.csv'}")
+    print(f"\nFull table: {root / 'final_summary.csv'}")
 
 
 # ---------------------------------------------------------------------------
@@ -386,6 +448,8 @@ def main():
     """
     parser = argparse.ArgumentParser(description="NER grid search and final runs.")
     parser.add_argument("step", choices=("search", "summarize", "final", "report"))
+    parser.add_argument("--profile", choices=tuple(PROFILES), default="mini",
+                        help="Which model and grid to use (default: mini)")
     args = parser.parse_args()
     {"search": cmd_search, "summarize": cmd_summarize,
      "final": cmd_final, "report": cmd_report}[args.step](args)
