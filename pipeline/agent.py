@@ -6,6 +6,9 @@ The full Scholar Agent pipeline, as in the system diagram:
     question -> retrieval -> entity extraction -> generator -> claim splitting
              -> verification -> (revise once if a claim is unsupported) -> cited answer
 
+The orchestration is a LangGraph graph, built in pipeline/graph.py;
+'python -m pipeline.agent --graph' prints it as a Mermaid diagram.
+
 Each component is passed in, so any of them can be swapped or left out:
     retrieve    retrieval/infer.py's retrieve(), or the TF-IDF stand-in below
     extractor   extraction.extractor.EntityExtractor
@@ -26,10 +29,11 @@ Usage (from the repo root):
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 from pipeline import config
-from pipeline.generator import generate, revise, split_claims
+from pipeline.graph import build_graph
 
 # Fixed in retrieval/infer.py, which loads it on import; checked here only
 # to decide whether the trained retriever is available
@@ -43,6 +47,9 @@ RETRIEVER_DIR = config.REPO_ROOT / "checkpoints/retrieval/hardneg_seed44/best"
 class ScholarAgent:
     """
     Answers a research question with cited, verified claims.
+
+    The steps and the revision loop are a LangGraph graph (pipeline/graph.py);
+    this class builds it once and turns its final state into the result.
 
     Args:
         retrieve (callable): retrieve(query, k) -> list of {doc_id, score, title, text}.
@@ -58,13 +65,10 @@ class ScholarAgent:
 
     def __init__(self, retrieve, extractor, llm, verifier=None, k=5,
                  min_support_score=0.5, max_revisions=1):
-        self.retrieve = retrieve
-        self.extractor = extractor
-        self.llm = llm
-        self.verifier = verifier
-        self.k = k
         self.min_support_score = min_support_score
-        self.max_revisions = max_revisions
+        self.graph = build_graph(retrieve, extractor, llm, verifier, k=k,
+                                 min_support_score=min_support_score,
+                                 max_revisions=max_revisions)
 
     def answer(self, question):
         """
@@ -73,66 +77,25 @@ class ScholarAgent:
         Returns:
             dict: question, sources, entities, answer, revised, claims
             (each with its verification results and a 'supported' flag),
-            and citations (claim_id, doc_id, evidence_text) for supported claims.
+            removed_claims (unsupported after the last revision), and
+            citations (claim_id, doc_id, evidence_text) for supported claims.
         """
-        docs = self.retrieve(question, k=self.k)
-        result = {"question": question,
-                  "sources": [{k: d[k] for k in ("doc_id", "score", "title") if k in d} for d in docs],
-                  "entities": [], "answer": "", "revised": False, "claims": [], "citations": []}
-        if not docs:
-            result["answer"] = "No relevant abstracts were found for this question."
-            return result
-
-        entities = self.extractor.extract_many(docs) if self.extractor else []
-        answer = generate(self.llm, question, docs, entities)
-        claims = self._check(answer, docs)
-
-        for _ in range(self.max_revisions):
-            flagged = [c for c in claims if c["supported"] is False]
-            if not flagged:
-                break
-            answer = revise(self.llm, question, docs, entities, answer, flagged)
-            claims = self._check(answer, docs)
-            result["revised"] = True
-
-        result.update(entities=entities, answer=answer, claims=claims)
-        result["citations"] = [{"claim_id": v["claim_id"], "doc_id": v["doc_id"],
-                                "evidence_text": v["evidence_text"]}
-                               for c in claims if c["supported"]
-                               for v in c["verification"] if self._supports(v)]
-        return result
-
-    def _supports(self, v):
-        return v["label"] == "SUPPORT" and v["score"] >= self.min_support_score
-
-    def _check(self, answer, docs):
-        """Split an answer into claims and verify each against the abstracts it cites."""
-        texts = {d["doc_id"]: d["text"] for d in docs}
-        claims = split_claims(self.llm, answer, set(texts))
-        for claim in claims:
-            claim["verification"] = []
-            claim["supported"] = None
-
-        if self.verifier is None:
-            return claims
-
-        pairs, owners = [], []
-        for claim in claims:
-            for doc_id in claim["doc_ids"]:
-                pairs.append((claim["text"], texts[doc_id]))
-                owners.append((claim, doc_id))
-        outputs = self.verifier.verify_batch(pairs) if pairs else []
-
-        for (claim, doc_id), out in zip(owners, outputs):
-            claim["verification"].append({
-                "claim_id": claim["claim_id"], "doc_id": doc_id, "label": out["label"],
-                "score": round(float(out["score"]), 4), "evidence_text": out.get("evidence", "")})
-        for claim in claims:
-            claim["supported"] = any(self._supports(v) for v in claim["verification"])
-            if not claim["supported"]:
-                claim["reason"] = ("no valid citation" if not claim["doc_ids"] else
-                                   "contradicted or not supported by its cited abstract")
-        return claims
+        state = self.graph.invoke({"question": question})
+        claims = state.get("claims", [])
+        return {
+            "question": question,
+            "sources": [{k: d[k] for k in ("doc_id", "score", "title") if k in d}
+                        for d in state.get("docs", [])],
+            "entities": state.get("entities", []),
+            "answer": state.get("answer", ""),
+            "revised": state.get("revisions", 0) > 0,
+            "claims": claims,
+            "removed_claims": state.get("removed_claims", []),
+            "citations": [{"claim_id": v["claim_id"], "doc_id": v["doc_id"],
+                           "evidence_text": v["evidence_text"]}
+                          for c in claims if c["supported"] for v in c["verification"]
+                          if v["label"] == "SUPPORT" and v["score"] >= self.min_support_score],
+        }
 
 
 # ---------------------------------------------------------------------------
@@ -174,6 +137,11 @@ def load_retriever(kind):
 
 def load_verifier(checkpoint):
     """Shreyas's Verifier, or None with the reason it is unavailable."""
+    # infer.py imports its neighbours as top-level modules (from dataset import ...),
+    # as when run inside verification/, so that folder must be on the import path
+    verification_dir = str(config.REPO_ROOT / "verification")
+    if verification_dir not in sys.path:
+        sys.path.append(verification_dir)
     try:
         from verification.infer import Verifier
     except ImportError as err:
@@ -197,6 +165,8 @@ def print_result(result):
         checks = ", ".join(f"{v['doc_id']}: {v['label']} {v['score']}" for v in c["verification"])
         cited = ", ".join(c["doc_ids"]) or "no citation"
         print(f"  {marks[c['supported']]} {c['text']}  [{cited}]" + (f"  ({checks})" if checks else ""))
+    for c in result.get("removed_claims", []):
+        print(f"  removed: {c['text']}  ({c.get('reason', 'not supported')})")
     print(f"\n{len(result['entities'])} entities extracted from {len(result['sources'])} abstracts.")
 
 
@@ -205,7 +175,8 @@ def main():
     from pipeline.llm import LLM
 
     parser = argparse.ArgumentParser(description="Answer a research question with verified citations.")
-    parser.add_argument("question")
+    parser.add_argument("question", nargs="?", help="The research question")
+    parser.add_argument("--graph", action="store_true", help="Print the pipeline graph (Mermaid) and exit")
     parser.add_argument("--k", type=int, default=config.TOP_K, help="Abstracts to retrieve")
     parser.add_argument("--model", default=config.OPENAI_MODEL, help="OpenAI model for generation")
     parser.add_argument("--retriever", choices=("auto", "trained", "tfidf"), default="auto")
@@ -214,6 +185,13 @@ def main():
     parser.add_argument("--min-support-score", type=float, default=config.MIN_SUPPORT_SCORE)
     parser.add_argument("--json", action="store_true", help="Print the full result as JSON")
     args = parser.parse_args()
+
+    if args.graph:
+        dummy = ScholarAgent(lambda q, k: [], None, None)
+        print(dummy.graph.get_graph().draw_mermaid())
+        return
+    if not args.question:
+        parser.error("a question is required (or use --graph)")
 
     retrieve, retriever_name = load_retriever(args.retriever)
     verifier, reason = (None, "skipped (--no-verify)") if args.no_verify else \

@@ -21,3 +21,4 @@ scikit-learn>=1.3         # metrics and train-set class-weight helpers
 # --- Agent / interface ---
 
 sentence-transformers==5.7.0
+langgraph==1.2.25

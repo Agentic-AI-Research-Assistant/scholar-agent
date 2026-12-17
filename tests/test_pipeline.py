@@ -102,3 +102,42 @@ def test_env_file_parsing_and_precedence(tmp_path, monkeypatch):
     assert os.environ["B_KEY"] == "quoted # not a comment"
     assert os.environ["C_KEY"] == "value"
     assert os.environ["ALREADY"] == "from_shell" and "ALREADY" not in loaded
+
+
+class StubbornLLM(FakeLLM):
+    """The revision keeps the unsupported claim, so finalize has to remove it."""
+
+    def json(self, system, user):
+        self.calls.append(user)
+        if user.startswith("Split this answer"):
+            return {"claims": [{"text": "Glucose restriction extends yeast lifespan.", "doc_ids": ["1"]},
+                               {"text": "Caloric restriction extends mouse lifespan.", "doc_ids": ["2"]}]}
+        return {"answer": "Glucose restriction extends yeast lifespan [1]. It also extends mouse lifespan [2]."}
+
+
+def test_claims_unsupported_after_revision_are_removed_from_the_answer():
+    llm = StubbornLLM()
+    result = ScholarAgent(retrieve, FakeExtractor(), llm, FakeVerifier()).answer("Does it?")
+    assert sum("Previous answer" in c for c in llm.calls) == 1          # exactly one revision
+    assert [c["text"] for c in result["removed_claims"]] == ["Caloric restriction extends mouse lifespan."]
+    assert "mouse" not in result["answer"].split("(")[0]                 # gone from the answer text
+    assert result["answer"].startswith("Glucose restriction extends yeast lifespan. [1]")
+    assert "1 unsupported claim removed" in result["answer"]
+
+
+def test_empty_answer_is_retried_once():
+    class FlakyLLM(FakeLLM):
+        def json(self, system, user):
+            if not user.startswith("Split") and not any(c == "flaked" for c in self.calls):
+                self.calls.append("flaked")
+                return {}                                                  # valid JSON, no answer
+            return super().json(system, user)
+    llm = FlakyLLM()
+    result = ScholarAgent(retrieve, None, llm).answer("Does it?")
+    assert result["answer"] and "flaked" in llm.calls
+
+
+def test_graph_has_the_diagram_steps():
+    agent = ScholarAgent(retrieve, None, FakeLLM())
+    nodes = set(agent.graph.get_graph().nodes)
+    assert {"retrieve", "extract", "generate", "verify", "revise", "finalize", "no_sources"} <= nodes

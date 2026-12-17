@@ -65,7 +65,7 @@ load_env()
 
 OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "gpt-6.1-terra")
 CORPUS_PATH = repo_path(os.environ.get("CORPUS_PATH", "data/processed/corpus.jsonl"))
-EXTRACTOR_DIR = repo_path(os.environ.get("EXTRACTOR_DIR", "experiments/ner/medium_biomed/final"))
+EXTRACTOR_DIR = repo_path(os.environ.get("EXTRACTOR_DIR", "weights/extraction"))
 VERIFIER_DIR = repo_path(os.environ.get("VERIFIER_DIR", "weights/verification"))
 TOP_K = int(os.environ.get("TOP_K", "5"))
 MIN_SUPPORT_SCORE = float(os.environ.get("MIN_SUPPORT_SCORE", "0.5"))
