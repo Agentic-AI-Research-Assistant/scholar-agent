@@ -23,7 +23,10 @@ Outputs (in experiments/ner/):
     improvements.txt    The summary table printed at the end
 
 Usage (from the repo root, after 'grid_search final' has finished):
-    python -m extraction.improve_ner
+    python -m extraction.improve_ner [--profile medium]
+
+With --profile medium, the bert-medium final models are used and the
+outputs are written to experiments/ner/medium/ instead.
 """
 
 import argparse
@@ -218,11 +221,16 @@ def main():
     Entry point: load every final model, score all variants per mode on
     dev and test, and save the results.
     """
-    from extraction.grid_search import FINAL_DIR, ROOT, WEIGHT_MODES, weighting_mode
+    from extraction.grid_search import PROFILES, get_profile, weighting_mode
 
     parser = argparse.ArgumentParser(description="Evaluate constrained decoding and ensembling.")
     parser.add_argument("--data-dir", type=Path, default=Path("data/processed/scierc_bio"))
+    parser.add_argument("--profile", choices=tuple(PROFILES), default="mini",
+                        help="Which model's final runs to use (default: mini)")
     args = parser.parse_args()
+
+    prof = get_profile(args.profile)
+    root, final_dir = prof["root"], prof["final_dir"]
 
     labels = json.loads((args.data_dir / "labels.json").read_text(encoding="utf-8"))
     examples = {s: [json.loads(line) for line in open(args.data_dir / f"{s}.jsonl", encoding="utf-8")]
@@ -231,14 +239,14 @@ def main():
 
     # Group the final models by weighting mode
     models = defaultdict(list)
-    for model_dir in sorted(FINAL_DIR.glob("*/model")):
+    for model_dir in sorted(final_dir.glob("*/model")):
         cfg = json.loads((model_dir.parent / "config.json").read_text(encoding="utf-8"))
         models[weighting_mode(cfg, model_dir.parent.name)].append(model_dir)
     if not models:
-        raise SystemExit(f"No saved models in {FINAL_DIR}. Run 'grid_search final' first.")
+        raise SystemExit(f"No saved models in {final_dir}. Run 'grid_search final' first.")
 
     all_results, all_summaries = {}, {}
-    for mode in WEIGHT_MODES:
+    for mode in prof["modes"]:
         if mode not in models:
             continue
         print(f"{mode}: {len(models[mode])} models", flush=True)
@@ -251,10 +259,10 @@ def main():
 
     table = format_table(all_summaries)
     print(table)
-    (ROOT / "improvements.txt").write_text(table, encoding="utf-8")
-    with open(ROOT / "improvements.json", "w", encoding="utf-8") as f:
+    (root / "improvements.txt").write_text(table, encoding="utf-8")
+    with open(root / "improvements.json", "w", encoding="utf-8") as f:
         json.dump(all_results, f, indent=2)
-    print(f"\nSaved {ROOT / 'improvements.txt'} and {ROOT / 'improvements.json'}")
+    print(f"\nSaved {root / 'improvements.txt'} and {root / 'improvements.json'}")
 
 
 if __name__ == "__main__":

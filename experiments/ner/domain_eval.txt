@@ -1,0 +1,18 @@
+                                         medium SciERC  medium_biomed SciERC            medium Bio     medium_biomed Bio
+
+F1 by scheme
+  strict                                         0.675                 0.661                 0.357                 0.549
+  exact                                          0.795                 0.768                 0.572                 0.626
+  partial                                        0.844                 0.823                 0.695                 0.755
+  type                                           0.741                 0.738                 0.497                 0.746
+  macro F1 (strict)                              0.681                 0.660                 0.196                 0.510
+
+Strict F1 by type
+  Task [262/10]                                  0.643                 0.609                 0.063                 0.467
+  Method [426/108]                               0.718                 0.723                 0.266                 0.477
+  Metric [71/91]                                 0.694                 0.658                 0.182                 0.489
+  Material [155/104]                             0.654                 0.639                 0.193                 0.625
+  OtherScientificTerm [512/545]                  0.629                 0.621                 0.469                 0.566
+  Generic [239/6]                                0.747                 0.711                 0.000                 0.435
+
+  [n/m] = gold entities in SciERC / Bio test sets
