@@ -1,0 +1,143 @@
+{
+  "schemes": {
+    "strict": {
+      "COR": 487,
+      "INC": 301,
+      "PAR": 0,
+      "MIS": 16,
+      "SPU": 548,
+      "precision": 0.36452095808383234,
+      "recall": 0.6057213930348259,
+      "f1": 0.45514018691588787
+    },
+    "exact": {
+      "COR": 574,
+      "INC": 214,
+      "PAR": 0,
+      "MIS": 16,
+      "SPU": 548,
+      "precision": 0.4296407185628742,
+      "recall": 0.7139303482587065,
+      "f1": 0.536448598130841
+    },
+    "partial": {
+      "COR": 574,
+      "INC": 0,
+      "PAR": 214,
+      "MIS": 16,
+      "SPU": 548,
+      "precision": 0.5097305389221557,
+      "recall": 0.8470149253731343,
+      "f1": 0.6364485981308412
+    },
+    "type": {
+      "COR": 631,
+      "INC": 157,
+      "PAR": 0,
+      "MIS": 16,
+      "SPU": 548,
+      "precision": 0.4723053892215569,
+      "recall": 0.7848258706467661,
+      "f1": 0.5897196261682243
+    }
+  },
+  "per_type": {
+    "Task": {
+      "precision": 0.2932692307692308,
+      "recall": 0.48031496062992124,
+      "f1": 0.364179104477612,
+      "support": 127
+    },
+    "Method": {
+      "precision": 0.5193798449612403,
+      "recall": 0.6291079812206573,
+      "f1": 0.5690021231422505,
+      "support": 213
+    },
+    "Metric": {
+      "precision": 0.3150684931506849,
+      "recall": 0.6052631578947368,
+      "f1": 0.4144144144144144,
+      "support": 38
+    },
+    "Material": {
+      "precision": 0.2975206611570248,
+      "recall": 0.5142857142857142,
+      "f1": 0.37696335078534027,
+      "support": 70
+    },
+    "OtherScientificTerm": {
+      "precision": 0.26004728132387706,
+      "recall": 0.5263157894736842,
+      "f1": 0.3481012658227848,
+      "support": 209
+    },
+    "Generic": {
+      "precision": 0.48616600790513836,
+      "recall": 0.8367346938775511,
+      "f1": 0.615,
+      "support": 147
+    }
+  },
+  "macro_f1": 0.44794337644040033,
+  "scenarios": {
+    "overall": {
+      "correct": 487,
+      "spurious": 548,
+      "missing": 16,
+      "wrong_type": 87,
+      "wrong_boundary": 144,
+      "wrong_boundary_and_type": 70
+    },
+    "by_type": {
+      "Task": {
+        "correct": 61,
+        "spurious": 80,
+        "missing": 1,
+        "wrong_type": 11,
+        "wrong_boundary": 34,
+        "wrong_boundary_and_type": 20
+      },
+      "Method": {
+        "correct": 134,
+        "spurious": 65,
+        "missing": 1,
+        "wrong_type": 28,
+        "wrong_boundary": 30,
+        "wrong_boundary_and_type": 20
+      },
+      "Metric": {
+        "correct": 23,
+        "spurious": 32,
+        "missing": 0,
+        "wrong_type": 2,
+        "wrong_boundary": 8,
+        "wrong_boundary_and_type": 5
+      },
+      "Material": {
+        "correct": 36,
+        "spurious": 53,
+        "missing": 3,
+        "wrong_type": 9,
+        "wrong_boundary": 14,
+        "wrong_boundary_and_type": 8
+      },
+      "OtherScientificTerm": {
+        "correct": 110,
+        "spurious": 200,
+        "missing": 4,
+        "wrong_type": 26,
+        "wrong_boundary": 56,
+        "wrong_boundary_and_type": 13
+      },
+      "Generic": {
+        "correct": 123,
+        "spurious": 118,
+        "missing": 7,
+        "wrong_type": 11,
+        "wrong_boundary": 2,
+        "wrong_boundary_and_type": 4
+      }
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "data_dir": "data/processed/scierc_bio",
+  "output_dir": "experiments/ner/grid",
+  "run_name": "none_lr0.0003_ep20_bs16_s2",
+  "model_name": "prajjwal1/bert-mini",
+  "class_weights": null,
+  "epochs": "20.0",
+  "learning_rate": "0.0003",
+  "batch_size": "16",
+  "weight_decay": "0.01",
+  "warmup_ratio": "0.1",
+  "max_length": "256",
+  "seed": "2",
+  "skip_test": "True",
+  "no_save_model": "True",
+  "smoke_test": "False",
+  "labels": [
+    "O",
+    "B-Task",
+    "I-Task",
+    "B-Method",
+    "I-Method",
+    "B-Metric",
+    "I-Metric",
+    "B-Material",
+    "I-Material",
+    "B-OtherScientificTerm",
+    "I-OtherScientificTerm",
+    "B-Generic",
+    "I-Generic"
+  ]
+}

@@ -224,3 +224,14 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+data/
+# Experiment outputs: keep results and reports, ignore model weights and checkpoints
+experiments/**/model/
+experiments/**/checkpoints/
+*.safetensors
+*.bin
+*.pt
+
+
+/Users/deepanshu/Documents/MY_github/scholar-agent/01_data_download_prepare.ipynb
+/Users/deepanshu/Documents/MY_github/scholar-agent/02_baseline.ipynb

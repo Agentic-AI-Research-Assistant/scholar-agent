@@ -1,0 +1,23 @@
+{
+  "none": {
+    "learning_rate": 0.0002,
+    "epochs": 40,
+    "batch_size": 16,
+    "dev_strict_f1_mean": 0.601,
+    "dev_strict_f1_std": 0.0043
+  },
+  "sqrt": {
+    "learning_rate": 0.0002,
+    "epochs": 40,
+    "batch_size": 16,
+    "dev_strict_f1_mean": 0.591,
+    "dev_strict_f1_std": 0.0033
+  },
+  "inverse": {
+    "learning_rate": 0.0003,
+    "epochs": 30,
+    "batch_size": 16,
+    "dev_strict_f1_mean": 0.5779,
+    "dev_strict_f1_std": 0.0175
+  }
+}

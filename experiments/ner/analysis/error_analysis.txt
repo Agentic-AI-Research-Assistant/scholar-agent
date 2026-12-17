@@ -1,0 +1,174 @@
+Error analysis on dev: experiments/ner/final/none_lr0.0002_ep40_bs16_s11/model, experiments/ner/final/none_lr0.0002_ep40_bs16_s12/model, experiments/ner/final/none_lr0.0002_ep40_bs16_s13/model, experiments/ner/final/none_lr0.0002_ep40_bs16_s14/model, experiments/ner/final/none_lr0.0002_ep40_bs16_s15/model
+
+1. TYPE CONFUSION (rows: gold type; columns: predicted type of the overlapping span)
+                          Task   Method   Metric  Materia  OtherSc  Generic   MISSED
+Task                        89        7        1        5       15        1        9
+Method                      14      172        2        2       15        3        5
+Metric                       1        0       28        1        2        0        6
+Material                     6        2        0       53        5        0        4
+OtherScientificTerm         10       14        3        8      153        0       21
+Generic                      0        4        0        1        7      112       23
+SPURIOUS                    28       18        6       20       63       24        0
+
+2. BOUNDARY ERRORS
+  too short (inside the gold span)         100
+  too long (contains the gold span)         25
+  shifted (partly overlapping)               2
+  Words wrongly INCLUDED: {'and': 7, 'of': 5, 'constrains': 1, 'proper': 1, 'analysis': 1, 'procedural': 1, 'interactions': 1, 'related': 1, 'rules': 1, 'optimal': 1}
+  Words wrongly LEFT OUT: {'of': 30, 'and': 17, ',': 10, ')': 10, '(': 8, 'the': 7, 'surface': 3, 'representation': 3, "''": 3, 'shape': 2}
+
+3. STRICT RECALL BY GOLD SPAN LENGTH (words)
+  length    gold   recall
+  1          255    0.725
+  2          272    0.710
+  3          137    0.679
+  4-5         96    0.427
+  6+          44    0.341
+
+5. COMPARISON (A = --model, B = --compare)
+  type                   B finds, A misses A finds, B misses  B-only wrong preds
+  Task                                   4                 2                  34
+  Method                                 4                 4                  31
+  Metric                                 1                 0                   8
+  Material                               2                 1                  21
+  OtherScientificTerm                   11                 7                  43
+  Generic                                5                 0                   6
+
+  Metric entities only B finds (up to 8):
+    'quality'  in: We evaluate our approach against the state-of-the-art techniques and show that our work improves both the quality and the efficiency of entity summarization .
+
+  Material entities only B finds (up to 8):
+    'lengthy Semantic Web documents'  in: Creating summaries on lengthy Semantic Web documents for quick identification of the corresponding entity has been of great contemporary interest .
+    'video tubes'  in: Assuming each action is performed by a human with meaningful motion , both appearance and motion cues are utilized to measure the ac-tionness of the video tubes .
+
+4. EXAMPLES
+
+--- wrong_type (82 total) ---
+  gold Task: 'parse'
+  pred OtherScientificTerm: 'parse'
+    in: In order to deal with ambiguity , the MORphological PArser MORPA is provided with a probabilistic context-free grammar ( PCFG ) , i.e. it combines a `` conventional '' context-free morphological grammar to filter out ungrammatical segmentations with a probability-based scoring function which determines the likelihood of each successful parse .
+  gold Method: 'combinatorial auctions'
+  pred OtherScientificTerm: 'combinatorial auctions'
+    in: In such a domain , standard combinatorial auctions perform poorly because they lead to violations of individual rationality ( IR ) , even in expectation , and to very low efficiency .
+  gold OtherScientificTerm: 'CCRs'
+  pred Method: 'CCRs'
+    in: The use of CCRs leads to syntactic descriptions formulated entirely with restrictive statements .
+  gold Task: 'open-domain question answering capability'
+  pred OtherScientificTerm: 'open-domain question answering capability'
+    in: The JAVELIN system integrates a flexible , planning-based architecture with a variety of language processing modules to provide an open-domain question answering capability on free text .
+  gold Material: 'object rotation scenarios'
+  pred OtherScientificTerm: 'object rotation scenarios'
+    in: Further experiments show that the rotation invariant property helps a class-specific object detector achieve better performance than the state-of-the-art proposal generation methods in either object rotation scenarios or general scenarios .
+  gold Task: 'multilingual summaries'
+  pred Material: 'multilingual summaries'
+    in: In this paper , we use the information redundancy in multilingual input to correct errors in machine translation and thus improve the quality of multilingual summaries .
+  gold Task: 'Korean phonological knowledge base system'
+  pred Method: 'Korean phonological knowledge base system'
+    in: This paper describes the framework of a Korean phonological knowledge base system using the unification-based grammar formalism : Korean Phonology Structure Grammar ( KPSG ) .
+  gold Material: 'microblogs'
+  pred Task: 'microblogs'
+    in: Along with the increasing requirements , the hash-tag recommendation task for microblogs has been receiving considerable attention in recent years .
+
+--- wrong_boundary (80 total) ---
+  gold OtherScientificTerm: 'core-selecting rules'
+  pred OtherScientificTerm: 'rules'
+    in: We design two core-selecting rules that always satisfy IR in expectation .
+  gold Task: 'video analysis and representation'
+  pred Task: 'video analysis'
+    in: Image composition ( or mosaicing ) has attracted a growing attention in recent years as one of the main elements in video analysis and representation .
+  gold Method: 'heuristic learning of phrase translations'
+  pred Method: 'heuristic learning'
+    in: Our empirical results , which hold for all examined language pairs , suggest that the highest levels of performance can be obtained through relatively simple means : heuristic learning of phrase translations from word-based alignments and lexical weighting of phrase translations .
+  gold OtherScientificTerm: 'spatio-temporal over-segmentation'
+  pred OtherScientificTerm: 'spatio-temporal over-segmentation of a'
+    in: Motivated by this goal , we seek to obtain spatio-temporal over-segmentation of a video into regions that respect object boundaries and , at the same time , associate object pix-els over many video frames .
+  gold Method: 'massive window sampling'
+  pred Method: 'window sampling'
+    in: Third , it avoids massive window sampling , and thereby reducing the number of proposals while maintaining a high recall .
+  gold OtherScientificTerm: 'Kikuchi region graph'
+  pred OtherScientificTerm: 'Kikuchi'
+    in: We establish sufficient conditions for the concavity of our reweighted objective function in terms of weight assignments in the Kikuchi expansion , and show that a reweighted version of the sum product algorithm applied to the Kikuchi region graph will produce global optima of the Kikuchi approximation whenever the algorithm converges .
+  gold Task: 'fast computation of lexical affinity models'
+  pred Task: 'fast computation of'
+    in: We present a framework for the fast computation of lexical affinity models .
+  gold Method: 'concise , modular architecture'
+  pred Method: 'concise'
+    in: Our contributions include a concise , modular architecture with reversible processes of understanding and generation , an information-state model of reference , and flexible links between semantics and collaborative problem solving .
+
+--- wrong_boundary_and_type (47 total) ---
+  gold Task: 'log partition function of a product distribution'
+  pred OtherScientificTerm: 'log partition function'
+    in: We analyze a reweighted version of the Kikuchi approximation for estimating the log partition function of a product distribution defined over a region graph .
+  gold OtherScientificTerm: 'visual comparisons'
+  pred Task: 'comparisons'
+    in: This is an extremely challenging task because ( i ) visual comparisons not only need to be fine-grained but also executed cross-domain , ( ii ) free-hand ( finger ) sketches are highly abstract , making fine-grained matching harder , and most importantly ( iii ) annotated cross-domain sketch-photo datasets required for training are scarce , challenging many state-of-the-art machine learning techniques .
+  gold OtherScientificTerm: 'acoustic , n-gram , and parser probabilities'
+  pred Material: 'acoustic'
+    in: The model is adapted to an online left to right chart-parser for word lattices , integrating acoustic , n-gram , and parser probabilities .
+  gold Task: 'design of core-selecting payment rules'
+  pred OtherScientificTerm: 'core-selecting payment rules'
+    in: In this paper , we study the design of core-selecting payment rules for such domains .
+  gold Task: 'OOPs'
+  pred OtherScientificTerm: 'Generating OOPs'
+    in: Generating OOPs is very fast and takes only 0.5 s per image .
+  gold OtherScientificTerm: 'local histograms of oriented gradients ( HOGs )'
+  pred Method: 'local histograms'
+    in: The classifier we use in both stages is based on a boosted combination of Random Ferns over local histograms of oriented gradients ( HOGs ) , which we compute during a pre-processing step .
+  gold Material: 'FAQ-like questions and answers'
+  pred OtherScientificTerm: 'FAQ-like questions'
+    in: We focus on FAQ-like questions and answers , and build our system around a noisy-channel architecture which exploits both a language model for answers and a transformation model for answer/question terms , trained on a corpus of 1 million question/answer pairs collected from the Web .
+  gold Task: 'estimates of both scene illuminants and object color ( surface reflectance )'
+  pred OtherScientificTerm: 'scene illuminants'
+    in: Our results show that multi-view constraints can significantly improve estimates of both scene illuminants and object color ( surface reflectance ) when compared to a baseline single-view method .
+
+--- missing (68 total) ---
+  gold Generic: 'problem'
+  pred -
+    in: In contrast to other works that address this problem using multiple classifiers , each one specialized for a specific orientation , we propose a simple two-step approach with an estimation stage and a classification stage .
+  gold OtherScientificTerm: 'ambiguity'
+  pred -
+    in: One of the major problems one is faced with when decomposing words into their constituent parts is ambiguity : the generation of multiple analyses for one input word , many of which are implausible .
+  gold Generic: 'those'
+  pred -
+    in: This paper explores the issue of using different co-occurrence similarities between terms for separating query terms that are useful for retrieval from those that are harmful .
+  gold OtherScientificTerm: 'appearance'
+  pred -
+    in: Video provides not only rich visual cues such as motion and appearance , but also much less explored long-range temporal interactions among objects .
+  gold Generic: 'domain'
+  pred -
+    in: Surprisingly , we show that in this new domain , there does not exist a payment rule with is guaranteed to be ex-post core-selecting .
+  gold OtherScientificTerm: 'optimum iteration number'
+  pred -
+    in: The improved method stops the EM algorithm at the optimum iteration number .
+  gold Metric: 'efficiency'
+  pred -
+    in: We evaluate our approach against the state-of-the-art techniques and show that our work improves both the quality and the efficiency of entity summarization .
+  gold Metric: 'robust-ness'
+  pred -
+    in: ROD-TV simultaneously delivers good efficiency and robust-ness , by adapting to a continuum of primitive connectivity , view dependence , and levels of detail ( LOD ) .
+
+--- spurious (159 total) ---
+  gold -
+  pred Generic: 'approaches'
+    in: Previous approaches detect and describe features at different scale levels by building or approximating the Gaussian scale space of an image .
+  gold -
+  pred OtherScientificTerm: 'propositional units'
+    in: The knowledge to be expressed in text is first divided into small propositional units , which are then composed into appropriate combinations and converted into text .
+  gold -
+  pred Generic: 'evaluation metric'
+    in: We describe a variation on the standard evaluation metric which provides a more tightly controlled measure of progress .
+  gold -
+  pred OtherScientificTerm: 'search'
+    in: It takes a fraction of a second for a search , and can provide the fillers of the wildcards .
+  gold -
+  pred OtherScientificTerm: 'motion'
+    in: Assuming each action is performed by a human with meaningful motion , both appearance and motion cues are utilized to measure the ac-tionness of the video tubes .
+  gold -
+  pred Task: 'fast adaptation'
+    in: The framework is flexible , allowing fast adaptation to applications and it is scalable .
+  gold -
+  pred OtherScientificTerm: 'Cooccurrence Restrictions'
+    in: This paper summarizes the formalism of Category Cooccurrence Restrictions ( CCRs ) and describes two parsing algorithms that interpret it .
+  gold -
+  pred Generic: 'it'
+    in: A new processing paradigm called Fragment-and-Compose has been created and an experimental system implemented in it .
