@@ -1,0 +1,104 @@
+"""Tests for the pipeline, with fake components: no model, API key or GPU needed."""
+
+import json
+
+from pipeline.agent import ScholarAgent, tfidf_retriever
+from pipeline.generator import clean_ids, format_sources, split_claims
+
+DOCS = [{"doc_id": "1", "score": 0.9, "title": "Yeast lifespan", "text": "Glucose restriction extends lifespan in yeast."},
+        {"doc_id": "2", "score": 0.5, "title": "Mice", "text": "Caloric restriction had no effect on mice."}]
+
+
+class FakeLLM:
+    """Answers by prompt type; the second answer (after revision) drops the bad claim."""
+
+    def __init__(self):
+        self.calls = []
+
+    def json(self, system, user):
+        self.calls.append(user)
+        revised = any("Previous answer" in c for c in self.calls)
+        if user.startswith("Split this answer"):
+            claims = [{"text": "Glucose restriction extends yeast lifespan.", "doc_ids": ["1"]}]
+            if not revised:
+                claims.append({"text": "Caloric restriction extends mouse lifespan.", "doc_ids": ["2", "999"]})
+            return {"claims": claims}
+        return {"answer": "Glucose restriction extends yeast lifespan [1]." +
+                ("" if revised else " It also extends mouse lifespan [2].")}
+
+
+class FakeVerifier:
+    def verify_batch(self, pairs):
+        return [{"label": "SUPPORT" if "yeast" in claim else "CONTRADICT", "score": 0.8, "evidence": ev}
+                for claim, ev in pairs]
+
+
+class FakeExtractor:
+    def extract_many(self, docs):
+        return [{"doc_id": "1", "entity_type": "Material", "text": "yeast", "start": 39, "end": 44}]
+
+
+def retrieve(query, k=5):
+    return DOCS[:k]
+
+
+def test_made_up_citations_are_dropped():
+    assert clean_ids(["2", "[1]", "999", 2], {"1", "2"}) == ["2", "1"]
+
+
+def test_sources_include_key_concepts():
+    text = format_sources(DOCS, FakeExtractor().extract_many(DOCS))
+    assert "[1] Yeast lifespan" in text and "Key concepts: yeast (Material)" in text
+
+
+def test_split_claims_numbers_and_filters():
+    claims = split_claims(FakeLLM(), "answer", {"1", "2"})
+    assert [c["claim_id"] for c in claims] == [1, 2]
+    assert claims[1]["doc_ids"] == ["2"]  # 999 was not retrieved
+
+
+def test_unsupported_claim_triggers_one_revision():
+    llm = FakeLLM()
+    result = ScholarAgent(retrieve, FakeExtractor(), llm, FakeVerifier()).answer("Does it?")
+    assert result["revised"] is True
+    assert [c["supported"] for c in result["claims"]] == [True]
+    assert result["citations"] == [{"claim_id": 1, "doc_id": "1",
+                                    "evidence_text": DOCS[0]["text"]}]
+    assert sum("Previous answer" in c for c in llm.calls) == 1
+
+
+def test_without_verifier_claims_are_unchecked():
+    result = ScholarAgent(retrieve, FakeExtractor(), FakeLLM(), verifier=None).answer("Does it?")
+    assert result["revised"] is False
+    assert all(c["supported"] is None for c in result["claims"])
+    assert result["citations"] == []
+
+
+def test_no_documents_gives_explicit_empty_answer():
+    result = ScholarAgent(lambda q, k: [], None, FakeLLM()).answer("Anything?")
+    assert result["claims"] == [] and "No relevant abstracts" in result["answer"]
+
+
+def test_tfidf_retriever_returns_contract_fields(tmp_path):
+    path = tmp_path / "corpus.jsonl"
+    rows = [{"doc_id": d["doc_id"], "title": d["title"], "abstract": d["text"],
+             "model_text": d["title"] + ". " + d["text"]} for d in DOCS]
+    path.write_text("\n".join(json.dumps(r) for r in rows))
+    hits = tfidf_retriever(path)("yeast glucose", k=1)
+    assert hits[0]["doc_id"] == "1" and set(hits[0]) == {"doc_id", "score", "title", "text"}
+
+
+def test_env_file_parsing_and_precedence(tmp_path, monkeypatch):
+    from pipeline.config import load_env
+    env = tmp_path / ".env"
+    env.write_text("# comment\n\nexport A_KEY=plain\nB_KEY=\"quoted # not a comment\"\n"
+                   "C_KEY=value # trailing comment\nALREADY=from_file\nnot a setting\n")
+    monkeypatch.setenv("ALREADY", "from_shell")
+    for key in ("A_KEY", "B_KEY", "C_KEY"):
+        monkeypatch.delenv(key, raising=False)
+    loaded = load_env(env)
+    import os
+    assert os.environ["A_KEY"] == "plain"
+    assert os.environ["B_KEY"] == "quoted # not a comment"
+    assert os.environ["C_KEY"] == "value"
+    assert os.environ["ALREADY"] == "from_shell" and "ALREADY" not in loaded
