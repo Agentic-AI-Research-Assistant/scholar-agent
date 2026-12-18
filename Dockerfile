@@ -24,9 +24,16 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 RUN useradd --create-home --uid 1000 appuser
 
-# PyTorch first, in its own layer, so code changes don't reinstall it
+# A current pip: the one in the base image rejects some wheels' metadata
+RUN pip install --upgrade pip
+
+# PyTorch first, in its own layer, so code changes don't reinstall it.
+# The CPU build comes from PyTorch's CPU index ('+cpu'), while its own
+# dependencies (typing-extensions, sympy, ...) still come from PyPI.
 RUN if [ "$TORCH_VARIANT" = "cpu" ]; then \
-        pip install "torch==${TORCH_VERSION}" --index-url https://download.pytorch.org/whl/cpu; \
+        pip install "torch==${TORCH_VERSION}+cpu" \
+            --index-url https://download.pytorch.org/whl/cpu \
+            --extra-index-url https://pypi.org/simple; \
     else \
         pip install "torch==${TORCH_VERSION}"; \
     fi

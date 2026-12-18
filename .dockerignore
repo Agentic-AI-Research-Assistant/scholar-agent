@@ -27,3 +27,6 @@ checkpoints
 *.tar
 *.tar.gz
 *.gpg
+
+# Documents
+*.pdf

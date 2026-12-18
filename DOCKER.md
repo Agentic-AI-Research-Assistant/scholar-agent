@@ -42,8 +42,8 @@ QUESTIONS_TOTAL=200
 Start the app and the tunnel:
 
 ```bash
-docker compose up -d --build                                                  # CPU
-docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build  # NVIDIA GPU
+docker compose up -d --build                                                                     # CPU
+TORCH_VARIANT=cuda docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build  # NVIDIA GPU
 ```
 
 Find the public link (it appears once the tunnel connects):
