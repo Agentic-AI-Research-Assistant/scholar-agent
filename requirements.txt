@@ -1,22 +1,30 @@
 # scholar-agent dependencies
-# Install with: pip install -r requirements.txt
-# Each member adds what their component needs, under their own heading.
+# Install with: pip install -r requirements.txt   (Python 3.10)
+#
+# Every version is pinned to the tested environment, so a fresh install
+# (a teammate's machine, the Docker image) gets exactly the same libraries.
+# In particular, transformers stays on 4.x: the trained models were built with it.
 
 # --- Shared ---
-numpy>=1.24
-tqdm>=4.65
+numpy==2.2.6
+pandas==2.3.3
+tqdm==4.70.1
+huggingface_hub==0.36.2   # downloading and publishing the weights (scripts/)
 
-# --- Entity extraction  ---
-torch>=2.1
-transformers>=4.40
-accelerate>=0.26          # required by the Hugging Face Trainer
-scikit-learn>=1.3         # metrics and train-set class-weight helpers
+# --- Entity extraction ---
+torch==2.14.1             # Docker installs it first, as a CPU or CUDA build
+transformers==4.57.6
+tokenizers==0.22.2
+safetensors==0.8.0
+accelerate==1.15.0        # required by the Hugging Face Trainer
+scikit-learn==1.7.2       # metrics, class weights, TF-IDF fallback retrieval
 
 # --- Retrieval ---
-
+sentence-transformers==5.7.0   # used by retrieval/infer.py; the pipeline loads the model with transformers
 
 # --- Claim verification ---
-
+# (uses torch and transformers only)
 
 # --- Agent / interface ---
-
+langgraph==1.2.25
+streamlit==1.65.0

@@ -1,0 +1,33 @@
+Answer accuracy by gold label (claims judged in brackets)
+                              full         tfidf   no_entities     no_verify      llm_only
+CONTRADICT              0.522 (23)    0.435 (23)    0.522 (23)    0.739 (23)    0.696 (23)
+NOT_ENOUGH_INFO         0.917 (36)    0.889 (36)    0.917 (36)    0.861 (36)    0.361 (36)
+SUPPORT                 0.512 (41)    0.463 (41)    0.585 (41)    0.659 (41)    0.732 (41)
+
+Each configuration against 'full' (paired over the same claims)
+
+full vs tfidf:
+  answer accuracy      difference +0.050   only full right   7, only tfidf right   2   McNemar p = 0.180 (not significant)
+  evidence recall      difference +0.120   only full right  17, only tfidf right   5   McNemar p = 0.017 (significant)
+  gold paper found     difference +0.125   only full right  13, only tfidf right   5   McNemar p = 0.096 (not significant)
+  citation precision   difference +0.140   95% interval [-0.011, +0.280] (not significant)
+  faithfulness         difference -0.008   95% interval [-0.052, +0.035] (not significant)
+
+full vs no_entities:
+  answer accuracy      difference -0.030   only full right   5, only no_entities right   8   McNemar p = 0.581 (not significant)
+  evidence recall      difference +0.000   only full right   0, only no_entities right   0   McNemar p = 1.000 (not significant)
+  gold paper found     difference +0.000   only full right   3, only no_entities right   3   McNemar p = 1.000 (not significant)
+  citation precision   difference -0.014   95% interval [-0.086, +0.060] (not significant)
+  faithfulness         difference -0.010   95% interval [-0.046, +0.023] (not significant)
+
+full vs no_verify:
+  answer accuracy      difference -0.090   only full right   3, only no_verify right  12   McNemar p = 0.035 (significant)
+  evidence recall      difference +0.000   only full right   0, only no_verify right   0   McNemar p = 1.000 (not significant)
+  gold paper found     difference -0.094   only full right   0, only no_verify right   6   McNemar p = 0.031 (significant)
+  citation precision   difference +0.011   95% interval [-0.063, +0.090] (not significant)
+  faithfulness         difference +0.004   95% interval [-0.038, +0.041] (not significant)
+
+full vs llm_only:
+  answer accuracy      difference +0.070   only full right  29, only llm_only right  22   McNemar p = 0.401 (not significant)
+  gold paper found     difference +0.391   only full right  31, only llm_only right   6   McNemar p = 0.000 (significant)
+

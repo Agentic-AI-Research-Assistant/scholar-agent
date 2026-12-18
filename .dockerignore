@@ -1,0 +1,32 @@
+# Never ship secrets: the key is passed when the container starts
+.env
+.env.*
+!.env.example
+
+# Version control, caches, notes
+.git
+.gitignore
+**/__pycache__
+**/*.pyc
+.pytest_cache
+**/*:Zone.Identifier
+*.log
+
+# Training-time data and outputs the app doesn't need
+data/raw
+data/processed/*
+!data/processed/corpus.jsonl
+experiments
+checkpoints
+**/optimizer.pt
+**/scheduler.pt
+**/rng_state*.pth
+**/checkpoint-*
+
+# Build and packaging leftovers
+*.tar
+*.tar.gz
+*.gpg
+
+# Documents
+*.pdf

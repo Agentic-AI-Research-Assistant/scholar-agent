@@ -240,9 +240,11 @@ def main():
     parser.add_argument("--out-dir", type=Path, default=OUT_DIR)
     args = parser.parse_args()
 
+    from pipeline.config import load_env
+    load_env()  # OPENAI_API_KEY may be in .env
     api_key = os.environ.get("OPENAI_API_KEY")
     if not api_key:
-        raise SystemExit("Set OPENAI_API_KEY first: export OPENAI_API_KEY=sk-...")
+        raise SystemExit("OPENAI_API_KEY is not set: add it to .env (see .env.example)")
 
     # Never label (and so never train on) the test abstracts
     test_ids = {json.loads(line)["doc_id"] for line in open(TEST_SAMPLE, encoding="utf-8") if line.strip()}

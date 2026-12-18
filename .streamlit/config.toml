@@ -1,0 +1,26 @@
+# Two themes: Streamlit follows each visitor's system setting, and the
+# settings menu lets them switch. app.py styles its own HTML to match.
+
+[theme]
+font = "sans serif"
+
+[theme.light]
+primaryColor = "#2B5B84"
+backgroundColor = "#F4F6F8"
+secondaryBackgroundColor = "#E6EBF0"
+textColor = "#1C2431"
+
+[theme.dark]
+primaryColor = "#8DBAE2"
+backgroundColor = "#141A22"
+secondaryBackgroundColor = "#1D2531"
+textColor = "#DCE3EA"
+
+[browser]
+gatherUsageStats = false
+
+[server]
+headless = true
+
+[client]
+toolbarMode = "minimal"
