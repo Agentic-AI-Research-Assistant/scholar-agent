@@ -1,10 +1,15 @@
-# Hosts the app on this machine with a public link (Cloudflare quick tunnel).
-# The OpenAI key and the app password come from .env and stay on this machine.
+# Hosts the app on this machine with a public link through a tunnel.
+# The OpenAI key, the app password and the tunnel settings come from .env
+# and stay on this machine. Pick the tunnel with a profile:
 #
-#   docker compose up -d --build                                            # CPU image
-#   TORCH_VARIANT=cuda docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build   # GPU
-#   docker compose logs tunnel | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com'  # the public link
-#   docker compose down                                                     # stop everything
+#   docker compose --profile ngrok up -d                 # ngrok: fixed address (NGROK_DOMAIN)
+#   docker compose --profile cloudflare up -d            # Cloudflare quick tunnel: new address each start
+#   docker compose --profile ngrok down                  # stop everything
+#
+# Image: CPU by default. For the GPU, build and run with
+#   TORCH_VARIANT=cuda docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile ngrok up -d --build
+#
+# Cloudflare's address: docker compose logs cloudflare | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1
 
 services:
   app:
@@ -20,7 +25,19 @@ services:
       - "127.0.0.1:8501:8501" # also reachable on this machine, and only from it
     restart: unless-stopped
 
-  tunnel:
+  ngrok:
+    profiles: ["ngrok"]
+    image: ngrok/ngrok:latest
+    command:
+      ["http", "app:8501", "--url=${NGROK_DOMAIN:?Set NGROK_DOMAIN in .env}"]
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:?Set NGROK_AUTHTOKEN in .env}
+    depends_on:
+      - app
+    restart: unless-stopped
+
+  cloudflare:
+    profiles: ["cloudflare"]
     image: cloudflare/cloudflared:latest
     command: tunnel --no-autoupdate --url http://app:8501
     depends_on:
