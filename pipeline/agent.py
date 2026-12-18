@@ -35,9 +35,6 @@ from pathlib import Path
 from pipeline import config
 from pipeline.graph import build_graph
 
-# Fixed in retrieval/infer.py, which loads it on import; checked here only
-# to decide whether the trained retriever is available
-RETRIEVER_DIR = config.REPO_ROOT / "checkpoints/retrieval/hardneg_seed44/best"
 
 
 # ---------------------------------------------------------------------------
@@ -128,11 +125,13 @@ def tfidf_retriever(corpus_path=None):
 
 
 def load_retriever(kind):
-    """The trained retriever if its weights are present (or requested), else TF-IDF."""
-    if kind == "trained" or (kind == "auto" and RETRIEVER_DIR.is_dir() and any(RETRIEVER_DIR.iterdir())):
-        from retrieval.infer import retrieve  # loads the model and embeds the corpus
-        return retrieve, "trained retriever"
-    return tfidf_retriever(), "TF-IDF stand-in (trained retriever weights not found)"
+    """The trained retriever from RETRIEVER_DIR (.env) if its weights are there, else TF-IDF."""
+    if kind == "trained" or (kind == "auto" and (config.RETRIEVER_DIR / "config.json").exists()):
+        from pipeline.retriever import DenseRetriever
+        retriever = DenseRetriever(config.RETRIEVER_DIR, config.CORPUS_PATH)
+        return retriever.retrieve, (f"trained retriever from {config.RETRIEVER_DIR} "
+                                    f"(pooling {'+'.join(retriever.modes)})")
+    return tfidf_retriever(), f"TF-IDF stand-in (no retriever weights in {config.RETRIEVER_DIR})"
 
 
 def load_verifier(checkpoint):

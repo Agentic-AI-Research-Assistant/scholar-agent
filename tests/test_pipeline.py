@@ -1,6 +1,7 @@
 """Tests for the pipeline, with fake components: no model, API key or GPU needed."""
 
 import json
+import math
 
 from pipeline.agent import ScholarAgent, tfidf_retriever
 from pipeline.generator import clean_ids, format_sources, split_claims
@@ -141,3 +142,44 @@ def test_graph_has_the_diagram_steps():
     agent = ScholarAgent(retrieve, None, FakeLLM())
     nodes = set(agent.graph.get_graph().nodes)
     assert {"retrieve", "extract", "generate", "verify", "revise", "finalize", "no_sources"} <= nodes
+
+
+def _model_dir(tmp_path, pooling_cfg, st_cfg=None):
+    (tmp_path / "1_Pooling").mkdir()
+    (tmp_path / "modules.json").write_text(json.dumps([
+        {"idx": 0, "name": "0", "path": "", "type": "sentence_transformers.base.modules.transformer.Transformer"},
+        {"idx": 1, "name": "1", "path": "1_Pooling", "type": "sentence_transformers.base.modules.pooling.Pooling"},
+        {"idx": 2, "name": "2", "path": "2_Normalize", "type": "sentence_transformers.base.modules.normalize.Normalize"}]))
+    (tmp_path / "1_Pooling" / "config.json").write_text(json.dumps(pooling_cfg))
+    if st_cfg is not None:
+        (tmp_path / "config_sentence_transformers.json").write_text(json.dumps(st_cfg))
+    return tmp_path
+
+
+def test_pooling_read_from_per_mode_flags(tmp_path):
+    from pipeline.retriever import read_pooling
+    d = _model_dir(tmp_path, {"word_embedding_dimension": 384, "pooling_mode_cls_token": False,
+                              "pooling_mode_mean_tokens": True, "pooling_mode_max_tokens": False})
+    assert read_pooling(d) == ["mean"]
+
+
+def test_pooling_read_from_single_key(tmp_path):
+    from pipeline.retriever import read_pooling
+    assert read_pooling(_model_dir(tmp_path, {"pooling_mode": ["mean", "cls"]})) == ["cls", "mean"]
+
+
+def test_default_prompt(tmp_path):
+    from pipeline.retriever import default_prompt
+    d = _model_dir(tmp_path, {"pooling_mode": "mean"},
+                   {"prompts": {"query": "query: ", "document": ""}, "default_prompt_name": None})
+    assert default_prompt(d) == ""
+    (d / "config_sentence_transformers.json").write_text(json.dumps(
+        {"prompts": {"query": "query: "}, "default_prompt_name": "query"}))
+    assert default_prompt(d) == "query: "
+
+
+def test_ndcg():
+    from pipeline.retriever import ndcg_at_k
+    assert ndcg_at_k(["a", "b"], {"a": 1}) == 1.0
+    assert abs(ndcg_at_k(["x", "a"], {"a": 1}) - 1 / math.log2(3)) < 1e-9
+    assert ndcg_at_k(["x"], {"a": 1}) == 0.0
