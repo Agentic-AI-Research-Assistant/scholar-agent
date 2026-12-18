@@ -19,13 +19,13 @@ Build the image you need from the repo root:
 
 ```bash
 docker build -t scholar-agent:cpu --build-arg TORCH_VARIANT=cpu .   # runs anywhere, smaller
-docker build -t scholar-agent:gpu .                                 # NVIDIA GPU, much larger
+docker build -t scholar-agent:cuda --build-arg TORCH_VARIANT=cuda .   # NVIDIA GPU, much larger
 ```
 
 To check that a GPU image sees your GPU:
 
 ```bash
-docker run --rm --gpus all --entrypoint python scholar-agent:gpu -c "import torch; print(torch.cuda.is_available())"
+docker run --rm --gpus all --entrypoint python scholar-agent:cuda -c "import torch; print(torch.cuda.is_available())"
 ```
 
 ## 1. Hosted demo with a public link
@@ -39,23 +39,33 @@ QUESTIONS_PER_SESSION=10
 QUESTIONS_TOTAL=200
 ```
 
-Start the app and the tunnel:
+Start the app and a tunnel. **ngrok** gives a fixed address: create a free account
+at ngrok.com, then put your auth token and your free domain in `.env`:
 
-```bash
-docker compose up -d --build                                                                     # CPU
-TORCH_VARIANT=cuda docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build  # NVIDIA GPU
+```
+NGROK_AUTHTOKEN=your-token
+NGROK_DOMAIN=your-name.ngrok-free.app
 ```
 
-Find the public link (it appears once the tunnel connects):
-
 ```bash
-docker compose logs tunnel | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com'
+docker compose --profile ngrok up -d                                                       # CPU
+TORCH_VARIANT=cuda docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile ngrok up -d --build   # GPU
 ```
 
-Share the link and the password. The app is also at http://localhost:8501.
+The app is then public at `https://<NGROK_DOMAIN>`, and also at http://localhost:8501.
+Share the address and the password. On ngrok's free plan, visitors may first see
+an ngrok notice page with a button to continue to the app.
 
-- The link changes whenever the tunnel restarts. Keep the machine awake and running.
-- `docker compose logs -f app` shows the app's log; `docker compose down` stops everything.
+A Cloudflare quick tunnel needs no account, but its address changes at every start,
+and its free service comes without guarantees:
+
+```bash
+docker compose --profile cloudflare up -d
+docker compose logs cloudflare | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1
+```
+
+- Keep the machine awake and running; the containers restart by themselves after a reboot.
+- `docker compose logs -f app` shows the app's log; `docker compose --profile ngrok down` stops everything.
 
 ## 2. Shareable demo file
 

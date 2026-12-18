@@ -5,7 +5,7 @@ import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 import pipeline.agent
-from pipeline import config
+from pipeline import config, system
 from pipeline.agent import ScholarAgent
 from tests.test_pipeline import FakeExtractor, FakeLLM, FakeVerifier, retrieve
 
@@ -20,8 +20,10 @@ def fake_system(monkeypatch):
                        "verifier": "on", "verifier_note": None, "model": "fake-model"}
     monkeypatch.setattr(pipeline.agent, "build_system", build_system)
     monkeypatch.setattr(config, "APP_PASSWORD", "")
+    system.reset()
     st.cache_resource.clear()
     yield
+    system.reset()
     st.cache_resource.clear()
 
 
@@ -77,3 +79,38 @@ def test_user_text_is_escaped():
     at = submit(AppTest.from_file(APP).run(), "<script>alert(1)</script>")
     md = all_markdown(at)
     assert "<script>" not in md and "&lt;script&gt;" in md
+
+
+def test_demo_countdown(monkeypatch):
+    import time
+    monkeypatch.setenv("DEMO_ENDS_AT", str(int(time.time()) + 9 * 60 + 30))
+    at = AppTest.from_file(APP).run()
+    assert any("stops in about 10 minutes" in i.value for i in at.sidebar.info)
+
+
+
+def test_models_start_loading_before_login(monkeypatch):
+    """The password screen starts loading, so logging in does not wait for it."""
+    import threading
+    release = threading.Event()
+    real = pipeline.agent.build_system
+    monkeypatch.setattr(pipeline.agent, "build_system", lambda **kw: (release.wait(5), real())[1])
+    monkeypatch.setattr(config, "APP_PASSWORD", "s3cret")
+    at = AppTest.from_file(APP).run()
+    assert system.status() == "loading"
+    assert any("loading in the background" in c.value for c in at.caption)
+    release.set()
+    system.get_system()
+    assert system.status() == "ready"
+
+
+def test_loading_happens_once_and_is_shared():
+    calls = []
+    real = pipeline.agent.build_system
+    pipeline.agent.build_system = lambda **kw: (calls.append(1), real())[1]
+    try:
+        system.start_loading()
+        first, second = system.get_system(), system.get_system()
+        assert first is second and len(calls) == 1
+    finally:
+        pipeline.agent.build_system = real

@@ -3,7 +3,7 @@
 # Encryption: AES-256 with a passphrase (gpg asks for it twice).
 #
 #   scripts/package_image.sh                       # scholar-agent:cpu -> scholar-agent-cpu.tar.gz.gpg
-#   scripts/package_image.sh scholar-agent:gpu     # the GPU image instead
+#   scripts/package_image.sh scholar-agent:cuda    # the GPU image instead
 #
 # The recipient loads it with:
 #   gpg --decrypt scholar-agent-cpu.tar.gz.gpg | gunzip | docker load

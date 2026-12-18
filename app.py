@@ -16,13 +16,15 @@ The Scholar Agent web app.
 import hmac
 import html
 import json
+import math
+import os
 import re
 import threading
+import time
 
 import streamlit as st
 
-from pipeline import config
-from pipeline.agent import build_system
+from pipeline import config, system
 
 st.set_page_config(page_title="Scholar Agent", page_icon="📑", layout="centered")
 
@@ -145,9 +147,12 @@ esc = html.escape
 # Shared state: models, question counter and GPU lock, one per app process
 # ---------------------------------------------------------------------------
 
-@st.cache_resource(show_spinner="Loading the models. This happens once, when the app starts.")
 def load_system():
-    return build_system()
+    """The loaded models; they start loading when the server starts (pipeline/serve.py)."""
+    if system.status() != "ready":
+        with st.spinner("Loading the models. This happens once, when the app starts."):
+            return system.get_system()
+    return system.get_system()
 
 
 @st.cache_resource
@@ -261,6 +266,9 @@ def require_password():
     if not config.APP_PASSWORD or st.session_state.get("authenticated"):
         return
     st.markdown('<div class="sa-title">Scholar Agent</div>', unsafe_allow_html=True)
+    system.start_loading()  # if the server was started without pipeline/serve.py
+    if system.status() == "loading":
+        st.caption("The models are loading in the background. You can log in meanwhile.")
     with st.form("login"):
         password = st.text_input("Password", type="password")
         if st.form_submit_button("Open the app", type="primary"):
@@ -296,6 +304,10 @@ def sidebar(info):
                    f"Verification: {'on' if info['verifier'] else 'off (' + info['verifier_note'] + ')'}")
         left = config.QUESTIONS_PER_SESSION - st.session_state.get("asked", 0)
         st.caption(f"Questions left in this session: {max(left, 0)}")
+        ends_at = os.environ.get("DEMO_ENDS_AT")  # set by docker/entrypoint.sh in demo mode
+        if ends_at and ends_at.isdigit():
+            minutes = max(math.ceil((int(ends_at) - time.time()) / 60), 0)
+            st.info(f"This demo stops in about {minutes} minute{'s' if minutes != 1 else ''}.")
         if not config.APP_PASSWORD:
             st.warning("No password is set. Anyone with the link can use this app and your OpenAI key. "
                        "Set APP_PASSWORD in .env before sharing it.")

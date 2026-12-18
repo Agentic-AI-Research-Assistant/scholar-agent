@@ -14,7 +14,9 @@ if [ -z "${OPENAI_API_KEY:-}" ] || [[ "${OPENAI_API_KEY}" == sk-...* ]]; then
   exit 1
 fi
 
-app=(streamlit run app.py --server.address=0.0.0.0 --server.port=8501 --server.headless=true)
+# pipeline.serve starts loading the models, then runs Streamlit in the same process
+app=(python -m pipeline.serve --server.address=0.0.0.0 --server.port=8501 --server.headless=true
+     --server.fileWatcherType=none)
 
 minutes="${DEMO_MINUTES:-0}"
 if ! [[ "$minutes" =~ ^[0-9]+$ ]]; then
@@ -22,7 +24,7 @@ if ! [[ "$minutes" =~ ^[0-9]+$ ]]; then
   exit 1
 fi
 
-echo "Scholar Agent is starting. Open http://localhost:8501 once the models have loaded."
+echo "Scholar Agent is starting; the models load in the background."
 if [ "$minutes" -gt 0 ]; then
   export DEMO_ENDS_AT=$(( $(date +%s) + minutes * 60 ))
   echo "Demo mode: the app stops in ${minutes} minutes."
