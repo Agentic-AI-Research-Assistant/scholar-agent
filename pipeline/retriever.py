@@ -87,7 +87,16 @@ def read_pooling(model_dir):
 
 
 def default_prompt(model_dir):
-    """The prompt sentence-transformers would add to every text, if the model sets one."""
+    """
+    The prompt sentence-transformers would add in front of every text.
+
+    Args:
+        model_dir (Path): The retriever folder.
+
+    Returns:
+        str: The default prompt, or "" if the model does not set one
+        (our MiniLM does not).
+    """
     path = Path(model_dir) / "config_sentence_transformers.json"
     if not path.exists():
         return ""
@@ -119,7 +128,17 @@ def ndcg_at_k(ranked_ids, relevant, k=10):
 # ---------------------------------------------------------------------------
 
 def pool(hidden, mask, modes):
-    """Combine token vectors into one vector per text, as sentence-transformers' Pooling does."""
+    """
+    Combine token vectors into one vector per text, as sentence-transformers' Pooling does.
+
+    Args:
+        hidden (torch.Tensor): Token vectors, shape (batch, tokens, dim).
+        mask (torch.Tensor): Attention mask, 1 for real tokens and 0 for padding.
+        modes (list[str]): Pooling modes from read_pooling(), e.g. ["mean"].
+
+    Returns:
+        torch.Tensor: One vector per text; modes are concatenated if there are several.
+    """
     import torch
 
     mask_f = mask.unsqueeze(-1).to(hidden.dtype)
@@ -173,7 +192,15 @@ class DenseRetriever:
         self.doc_emb = self.encode(self.corpus["model_text"].tolist())
 
     def encode(self, texts):
-        """Unit-length embeddings for a list of texts, on the model's device."""
+        """
+        Encode texts into unit-length embeddings.
+
+        Args:
+            texts (list[str]): Queries or abstracts.
+
+        Returns:
+            torch.Tensor: One normalized row per text, on the model's device.
+        """
         import torch
 
         out = []
@@ -188,7 +215,17 @@ class DenseRetriever:
         return torch.cat(out)
 
     def search(self, queries, k=5):
-        """Top-k (row, score) pairs per query."""
+        """
+        Score every abstract against each query and keep the best k.
+
+        Args:
+            queries (list[str]): Claims or questions.
+            k (int): Abstracts to keep per query.
+
+        Returns:
+            list[list[tuple]]: For each query, (corpus row, cosine score)
+            pairs, best first.
+        """
         import torch
 
         scores = self.encode(queries) @ self.doc_emb.T
@@ -198,6 +235,10 @@ class DenseRetriever:
     def retrieve(self, query, k=5):
         """
         The k most similar abstracts, in the same format as retrieval/infer.py.
+
+        Args:
+            query (str): A claim or research question.
+            k (int): How many abstracts to return.
 
         Returns:
             list[dict]: doc_id, score, title, text (the original abstract).
@@ -241,7 +282,17 @@ def load_qrels(split):
 
 
 def evaluate(retriever, split="test", k=10):
-    """nDCG@k and Recall@k on a SciFact split (see load_qrels)."""
+    """
+    Score the retriever on a SciFact split.
+
+    Args:
+        retriever (DenseRetriever): The loaded retriever.
+        split (str): 'test', 'val' or 'train' (see load_qrels).
+        k (int): Cutoff for both metrics.
+
+    Returns:
+        tuple: (number of queries, mean nDCG@k, mean Recall@k).
+    """
     qrels = load_qrels(split)
     queries = {}
     with open(SCIFACT_DIR / "queries.jsonl", encoding="utf-8") as f:
@@ -262,6 +313,7 @@ def evaluate(retriever, split="test", k=10):
 
 
 def main():
+    """Search for one query, or with --eval score the retriever on a SciFact split."""
     parser = argparse.ArgumentParser(description="Search the corpus with the trained retriever.")
     parser.add_argument("query", nargs="?", default="Glucose restriction extends lifespan in yeast.")
     parser.add_argument("--k", type=int, default=5)

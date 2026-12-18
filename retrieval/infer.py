@@ -1,3 +1,21 @@
+"""
+infer.py
+
+Retrieval for the agent (Member 1). Given a claim or question, returns the
+most similar abstracts from the SciFact corpus.
+
+The model is all-MiniLM-L6-v2 fine-tuned with hard negatives (seed 44, the
+best run on validation nDCG@10, see train.ipynb). The model and the corpus
+embeddings are loaded once, when this file is imported, so every call to
+retrieve() only has to encode the query.
+
+Usage (from the repo root):
+    python retrieval/infer.py
+
+    from retrieval.infer import retrieve
+    hits = retrieve("Glucose restriction extends lifespan in yeast.", k=5)
+"""
+
 import pandas as pd
 from sentence_transformers import SentenceTransformer, util
 
@@ -14,6 +32,22 @@ corpus_emb = model.encode(corpus["model_text"].tolist(), batch_size=64,
 
 
 def retrieve(query, k=5):
+    """
+    Find the k abstracts most similar to a query.
+
+    Scores are cosine similarities, since both the query and the corpus
+    embeddings are normalized.
+
+    Args:
+        query (str): A claim or research question.
+        k (int): How many abstracts to return.
+
+    Returns:
+        list[dict]: One dict per abstract, best first, with keys
+        doc_id (str), score (float), title (str) and text (the original
+        abstract, so Member 2's character offsets still line up).
+        An empty or blank query returns an empty list.
+    """
     if not query.strip():
         return []
     query_emb = model.encode(query, convert_to_tensor=True, normalize_embeddings=True)

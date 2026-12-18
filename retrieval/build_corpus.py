@@ -14,13 +14,34 @@ OUT_PATH = Path("data/processed/corpus.jsonl")
 
 
 def model_text(title, abstract):
-    """Title and abstract as one string, exactly as in data_prep.ipynb."""
+    """
+    Join title and abstract into the one string the model encodes.
+
+    Uses a space if the title already ends with . ? or !, otherwise ". ",
+    so we never get a double period. Same as in data_prep.ipynb.
+
+    Args:
+        title (str): Paper title.
+        abstract (str): Paper abstract.
+
+    Returns:
+        str: The combined text.
+    """
     sep = " " if title.rstrip()[-1:] in (".", "?", "!") else ". "
     return title + sep + abstract
 
 
 def build(corpus):
-    """Raw BEIR corpus ('_id', 'title', 'text') -> retrieval corpus columns."""
+    """
+    Turn the raw BEIR corpus into the team's corpus format.
+
+    Args:
+        corpus (pd.DataFrame): Raw BEIR corpus with '_id', 'title' and 'text'.
+
+    Returns:
+        pd.DataFrame: Columns doc_id (str), title, abstract, model_text and
+        source_url. Title and abstract are left untouched.
+    """
     corpus = corpus.copy()
     corpus["model_text"] = [model_text(t, a) for t, a in zip(corpus["title"], corpus["text"])]
     docs = corpus.rename(columns={"_id": "doc_id", "text": "abstract"})
@@ -30,7 +51,13 @@ def build(corpus):
 
 
 def load_raw():
-    """The local BEIR SciFact corpus if present, otherwise the Hugging Face copy."""
+    """
+    Load the raw BEIR SciFact corpus.
+
+    Returns:
+        pd.DataFrame: The local copy in data/raw/scifact/ if it exists,
+        otherwise the BeIR/scifact corpus from the Hugging Face Hub.
+    """
     if RAW_CORPUS.exists():
         print(f"Reading {RAW_CORPUS}")
         return pd.read_json(RAW_CORPUS, lines=True, dtype={"_id": str})
@@ -40,6 +67,7 @@ def load_raw():
 
 
 def main():
+    """Build the corpus and save it to data/processed/corpus.jsonl."""
     docs = build(load_raw())
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     docs.to_json(OUT_PATH, orient="records", lines=True, force_ascii=False)
