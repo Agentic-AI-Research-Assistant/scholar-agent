@@ -67,27 +67,58 @@ class ScholarAgent:
                                  min_support_score=min_support_score,
                                  max_revisions=max_revisions)
 
+    def run(self, question, k=None, on_step=None, query=None):
+        """
+        Run the pipeline, reporting each finished step.
+
+        Args:
+            question (str): The research question.
+            k (int, optional): Abstracts to retrieve for this question.
+            on_step (callable, optional): Called as on_step(step_name, state)
+                after each graph node, e.g. to show progress in a UI.
+            query (str, optional): Text to retrieve with, if it should differ
+                from the question (e.g. a bare claim).
+
+        Returns:
+            dict: The same result as answer().
+        """
+        state = {"question": question}
+        if k:
+            state["k"] = k
+        if query:
+            state["query"] = query
+        for chunk in self.graph.stream(dict(state), stream_mode="updates"):
+            for step, update in chunk.items():
+                state.update(update or {})
+                if on_step:
+                    on_step(step, state)
+        return self._result(state)
+
     def answer(self, question):
         """
         Run the whole pipeline for one question.
 
         Returns:
-            dict: question, sources, entities, answer, revised, claims
-            (each with its verification results and a 'supported' flag),
-            removed_claims (unsupported after the last revision), and
-            citations (claim_id, doc_id, evidence_text) for supported claims.
+            dict: question, sources (with their abstract text), entities,
+            answer, revised, claims (each with its verification results and
+            a 'supported' flag), removed_claims (unsupported after the last
+            revision), and citations (claim_id, doc_id, evidence_text) for
+            supported claims.
         """
-        state = self.graph.invoke({"question": question})
+        return self.run(question)
+
+    def _result(self, state):
         claims = state.get("claims", [])
         return {
-            "question": question,
-            "sources": [{k: d[k] for k in ("doc_id", "score", "title") if k in d}
+            "question": state["question"],
+            "sources": [{k: d[k] for k in ("doc_id", "score", "title", "text") if k in d}
                         for d in state.get("docs", [])],
             "entities": state.get("entities", []),
             "answer": state.get("answer", ""),
             "revised": state.get("revisions", 0) > 0,
             "claims": claims,
             "removed_claims": state.get("removed_claims", []),
+            "checked_claims": state.get("checked", []),
             "citations": [{"claim_id": v["claim_id"], "doc_id": v["doc_id"],
                            "evidence_text": v["evidence_text"]}
                           for c in claims if c["supported"] for v in c["verification"]
@@ -148,6 +179,32 @@ def load_verifier(checkpoint):
     if not Path(checkpoint).exists():
         return None, f"no verification checkpoint at {checkpoint}"
     return Verifier(checkpoint_dir=str(checkpoint)), None
+
+
+def build_system(retriever="auto", verify=True, model=None):
+    """
+    Load every component once and assemble the agent.
+
+    Args:
+        retriever (str): 'auto', 'trained' or 'tfidf'.
+        verify (bool): Load the verifier (if its code and weights are there).
+        model (str, optional): OpenAI model; defaults to OPENAI_MODEL.
+
+    Returns:
+        tuple: (ScholarAgent, info) where info describes what was loaded:
+        retriever, verifier (None if off), verifier_note, model.
+    """
+    from extraction.extractor import EntityExtractor
+    from pipeline.llm import LLM
+
+    retrieve, retriever_name = load_retriever(retriever)
+    verifier, reason = (None, "switched off") if not verify else load_verifier(config.VERIFIER_DIR)
+    llm = LLM(model=model)
+    agent = ScholarAgent(retrieve, EntityExtractor(model_root=config.EXTRACTOR_DIR), llm, verifier,
+                         k=config.TOP_K, min_support_score=config.MIN_SUPPORT_SCORE)
+    info = {"retriever": retriever_name, "verifier": "on" if verifier else None,
+            "verifier_note": reason, "model": llm.model}
+    return agent, info
 
 
 # ---------------------------------------------------------------------------

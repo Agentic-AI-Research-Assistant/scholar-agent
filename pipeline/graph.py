@@ -39,12 +39,15 @@ class EmptyReply(Exception):
 
 class AgentState(TypedDict, total=False):
     question: str
+    query: str            # text to retrieve with (optional; defaults to the question)
+    k: int                # abstracts to retrieve (optional; defaults to the graph's k)
     docs: list            # retrieval results: doc_id, score, title, text
     entities: list        # entity spans from the extractor
     answer: str           # current answer, with [doc_id] citations
     claims: list          # claims of the current answer, with verification
     revisions: int        # revision rounds done so far
     removed_claims: list  # unsupported claims taken out by finalize
+    checked: list         # every claim verified, in every round (for evaluation)
 
 
 def check_claims(llm, verifier, answer, docs, supports):
@@ -111,11 +114,11 @@ def build_graph(retrieve, extractor, llm, verifier=None, k=5,
     # --- nodes -------------------------------------------------------------
 
     def retrieve_node(state):
-        return {"docs": retrieve(state["question"], k=k)}
+        return {"docs": retrieve(state.get("query") or state["question"], k=state.get("k") or k)}
 
     def no_sources_node(state):
         return {"answer": "No relevant abstracts were found for this question.",
-                "claims": [], "entities": [], "revisions": 0, "removed_claims": []}
+                "claims": [], "entities": [], "revisions": 0, "removed_claims": [], "checked": []}
 
     def extract_node(state):
         return {"entities": extractor.extract_many(state["docs"]) if extractor else []}
@@ -127,7 +130,10 @@ def build_graph(retrieve, extractor, llm, verifier=None, k=5,
         return {"answer": answer, "revisions": 0}
 
     def verify_node(state):
-        return {"claims": check_claims(llm, verifier, state["answer"], state["docs"], supports)}
+        claims = check_claims(llm, verifier, state["answer"], state["docs"], supports)
+        round_ = state.get("revisions", 0)
+        checked = (state.get("checked") or []) + [dict(c, round=round_) for c in claims]
+        return {"claims": claims, "checked": checked}
 
     def revise_node(state):
         flagged = [c for c in state["claims"] if c["supported"] is False]

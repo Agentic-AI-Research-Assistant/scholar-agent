@@ -70,3 +70,8 @@ RETRIEVER_DIR = repo_path(os.environ.get("RETRIEVER_DIR", "weights/retrieval"))
 VERIFIER_DIR = repo_path(os.environ.get("VERIFIER_DIR", "weights/verification"))
 TOP_K = int(os.environ.get("TOP_K", "5"))
 MIN_SUPPORT_SCORE = float(os.environ.get("MIN_SUPPORT_SCORE", "0.5"))
+
+# Web app (app.py)
+APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
+QUESTIONS_PER_SESSION = int(os.environ.get("QUESTIONS_PER_SESSION", "10"))
+QUESTIONS_TOTAL = int(os.environ.get("QUESTIONS_TOTAL", "200"))

@@ -1,0 +1,25 @@
+# Hosts the app on this machine with a public link (Cloudflare quick tunnel).
+# The OpenAI key and the app password come from .env and stay on this machine.
+#
+#   docker compose up -d --build                                            # CPU
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build   # NVIDIA GPU
+#   docker compose logs tunnel | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com'  # the public link
+#   docker compose down                                                     # stop everything
+
+services:
+  app:
+    build: .
+    image: scholar-agent:local
+    env_file: .env
+    environment:
+      DEMO_MINUTES: "0"        # hosted mode: no time limit
+    ports:
+      - "127.0.0.1:8501:8501"  # also reachable on this machine
+    restart: unless-stopped
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate --url http://app:8501
+    depends_on:
+      - app
+    restart: unless-stopped
