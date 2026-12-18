@@ -1,0 +1,33 @@
+Answer accuracy by gold label (claims judged in brackets)
+                              full         tfidf   no_entities     no_verify      llm_only
+CONTRADICT              0.522 (23)    0.435 (23)    0.522 (23)    0.739 (23)    0.696 (23)
+NOT_ENOUGH_INFO         0.917 (36)    0.889 (36)    0.917 (36)    0.861 (36)    0.361 (36)
+SUPPORT                 0.512 (41)    0.463 (41)    0.585 (41)    0.659 (41)    0.732 (41)
+
+Each configuration against 'no_verify' (paired over the same claims)
+
+no_verify vs full:
+  answer accuracy      difference +0.090   only no_verify right  12, only full right   3   McNemar p = 0.035 (significant)
+  evidence recall      difference +0.000   only no_verify right   0, only full right   0   McNemar p = 1.000 (not significant)
+  gold paper found     difference +0.094   only no_verify right   6, only full right   0   McNemar p = 0.031 (significant)
+  citation precision   difference -0.011   95% interval [-0.090, +0.063] (not significant)
+  faithfulness         difference -0.004   95% interval [-0.041, +0.038] (not significant)
+
+no_verify vs tfidf:
+  answer accuracy      difference +0.140   only no_verify right  17, only tfidf right   3   McNemar p = 0.003 (significant)
+  evidence recall      difference +0.120   only no_verify right  17, only tfidf right   5   McNemar p = 0.017 (significant)
+  gold paper found     difference +0.219   only no_verify right  16, only tfidf right   2   McNemar p = 0.001 (significant)
+  citation precision   difference +0.129   95% interval [-0.014, +0.251] (not significant)
+  faithfulness         difference -0.012   95% interval [-0.046, +0.024] (not significant)
+
+no_verify vs no_entities:
+  answer accuracy      difference +0.060   only no_verify right  12, only no_entities right   6   McNemar p = 0.238 (not significant)
+  evidence recall      difference +0.000   only no_verify right   0, only no_entities right   0   McNemar p = 1.000 (not significant)
+  gold paper found     difference +0.094   only no_verify right   7, only no_entities right   1   McNemar p = 0.070 (not significant)
+  citation precision   difference -0.025   95% interval [-0.082, +0.032] (not significant)
+  faithfulness         difference -0.014   95% interval [-0.048, +0.018] (not significant)
+
+no_verify vs llm_only:
+  answer accuracy      difference +0.160   only no_verify right  28, only llm_only right  12   McNemar p = 0.017 (significant)
+  gold paper found     difference +0.484   only no_verify right  33, only llm_only right   2   McNemar p = 0.000 (significant)
+

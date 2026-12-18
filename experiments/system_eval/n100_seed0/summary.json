@@ -9,6 +9,7 @@
       "evidence_recall@k": 0.83,
       "citation_precision": 0.6923,
       "answer_accuracy": 0.66,
+      "gold_paper_found": 0.7812,
       "faithfulness": 0.961,
       "claims_per_answer": 2.05,
       "empty_answers": 0.3,
@@ -25,7 +26,8 @@
         "recall": 100,
         "citations": 208,
         "judged": 100,
-        "final_claims": 205
+        "final_claims": 205,
+        "gold_paper": 64
       },
       "verifier": {
         "pairs": 391,
@@ -42,6 +44,7 @@
       "evidence_recall@k": 0.71,
       "citation_precision": 0.5521,
       "answer_accuracy": 0.61,
+      "gold_paper_found": 0.6562,
       "faithfulness": 0.9691,
       "claims_per_answer": 1.94,
       "empty_answers": 0.35,
@@ -58,7 +61,8 @@
         "recall": 100,
         "citations": 192,
         "judged": 100,
-        "final_claims": 194
+        "final_claims": 194,
+        "gold_paper": 64
       },
       "verifier": {
         "pairs": 369,
@@ -75,6 +79,7 @@
       "evidence_recall@k": 0.83,
       "citation_precision": 0.7062,
       "answer_accuracy": 0.69,
+      "gold_paper_found": 0.7812,
       "faithfulness": 0.9712,
       "claims_per_answer": 2.08,
       "empty_answers": 0.29,
@@ -91,7 +96,8 @@
         "recall": 100,
         "citations": 194,
         "judged": 100,
-        "final_claims": 208
+        "final_claims": 208,
+        "gold_paper": 64
       },
       "verifier": {
         "pairs": 378,
@@ -108,6 +114,7 @@
       "evidence_recall@k": 0.83,
       "citation_precision": 0.6813,
       "answer_accuracy": 0.75,
+      "gold_paper_found": 0.875,
       "faithfulness": 0.957,
       "claims_per_answer": 2.56,
       "empty_answers": 0.25,
@@ -124,7 +131,34 @@
         "recall": 100,
         "citations": 251,
         "judged": 100,
-        "final_claims": 256
+        "final_claims": 256,
+        "gold_paper": 64
+      }
+    },
+    "llm_only": {
+      "questions": 100,
+      "evidence_recall@k": null,
+      "citation_precision": null,
+      "answer_accuracy": 0.59,
+      "gold_paper_found": 0.3906,
+      "faithfulness": null,
+      "claims_per_answer": null,
+      "empty_answers": null,
+      "revised_share": 0.0,
+      "removed_claims": 0,
+      "seconds_per_question": 13.6424,
+      "llm_calls_per_question": 1.0,
+      "accuracy_by_label": {
+        "SUPPORT": 0.7317,
+        "NOT_ENOUGH_INFO": 0.3611,
+        "CONTRADICT": 0.6957
+      },
+      "counts": {
+        "recall": 0,
+        "citations": 0,
+        "judged": 100,
+        "final_claims": 0,
+        "gold_paper": 64
       }
     }
   }

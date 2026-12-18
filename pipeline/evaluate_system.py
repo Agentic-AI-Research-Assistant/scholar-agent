@@ -14,10 +14,14 @@ Configurations (each trained component switched off in turn):
     tfidf         keyword retrieval instead of the trained retriever
     no_entities   no extracted entities in the generator's prompt
     no_verify     no verification and no revision loop
+    llm_only      the same OpenAI model alone: no retrieval, answers from its own
+                  knowledge and names the papers it relies on
 
 Measures, per configuration:
     evidence recall@k   a gold abstract is among the retrieved ones (automatic)
     citation precision  share of citations that point to a gold evidence abstract (automatic)
+    gold paper found    for claims with evidence: the answer cites (system) or names by
+                        title (llm_only) a gold evidence paper (automatic)
     answer accuracy     the answer's verdict matches SciFact's label (LLM judge)
     faithfulness        share of final claims their cited abstract supports (LLM judge)
     verifier agreement  the verifier's SUPPORT/CONTRADICT against the judge (full config)
@@ -33,14 +37,17 @@ so an interrupted run resumes and nothing is paid for twice.
 Usage (from the repo root):
     python -m pipeline.evaluate_system --n 10              # a cheap trial first
     python -m pipeline.evaluate_system --n 100
-    python -m pipeline.evaluate_system --n 100 --agreement  # after hand-checking
+    python -m pipeline.evaluate_system --n 100 --label      # hand-check the judge
+    python -m pipeline.evaluate_system --n 100 --agreement  # then its agreement with you
 """
 
 import argparse
 import csv
 import json
 import random
+import re
 import tarfile
+from difflib import SequenceMatcher
 import time
 import urllib.request
 from collections import Counter
@@ -51,6 +58,7 @@ from pipeline import config
 RELEASE_URL = "https://scifact.s3-us-west-2.amazonaws.com/release/latest/data.tar.gz"
 RELEASE_DIR = config.REPO_ROOT / "data/raw/scifact"       # the archive unpacks into data/
 CLAIMS_DEV = RELEASE_DIR / "data/claims_dev.jsonl"
+RELEASE_CORPUS = RELEASE_DIR / "data/corpus.jsonl"
 OUT_ROOT = config.REPO_ROOT / "experiments/system_eval"
 
 CONFIGS = {
@@ -58,6 +66,7 @@ CONFIGS = {
     "tfidf": {"retriever": "tfidf", "entities": True, "verify": True},
     "no_entities": {"retriever": "trained", "entities": False, "verify": True},
     "no_verify": {"retriever": "trained", "entities": True, "verify": False},
+    "llm_only": {"retriever": None, "entities": False, "verify": False},
 }
 
 QUESTION = "Does the research literature support this claim? {claim}"
@@ -112,9 +121,49 @@ def draw(claims, n, seed):
     return ordered[:n] if 0 < n < len(ordered) else ordered
 
 
+def load_titles(path=RELEASE_CORPUS):
+    """doc_id -> title, from the SciFact release corpus."""
+    titles = {}
+    if Path(path).exists():
+        for line in open(path, encoding="utf-8"):
+            if line.strip():
+                row = json.loads(line)
+                titles[str(row["doc_id"])] = row["title"]
+    return titles
+
+
+def same_title(a, b, threshold=0.85):
+    """Whether two paper titles match, ignoring case, punctuation and small differences."""
+    norm = lambda t: " ".join(re.sub(r"[^a-z0-9]+", " ", str(t).lower()).split())
+    a, b = norm(a), norm(b)
+    return bool(a and b) and SequenceMatcher(None, a, b).ratio() >= threshold
+
+
 # ---------------------------------------------------------------------------
 # Running the configurations
 # ---------------------------------------------------------------------------
+
+LLM_ONLY_PROMPT = """{question}
+
+Answer from your own knowledge, in 2 to 6 sentences: does the research evidence support this claim, contradict it, or is it unclear?
+Then list the published papers your answer rests on, by their exact titles, with first author and year if you know them. List only papers you are confident exist.
+
+Answer with JSON: {{"answer": "...", "papers": [{{"title": "...", "first_author": "...", "year": 2015}}]}}"""
+
+
+class LLMOnly:
+    """The generator model alone: no retrieval, no entities, no verification."""
+
+    def __init__(self, llm):
+        self.llm = llm
+
+    def run(self, question, query=None):
+        reply = self.llm.json("You are a scientific research assistant. Reply with JSON only.",
+                              LLM_ONLY_PROMPT.format(question=question))
+        papers = [p for p in reply.get("papers", []) if isinstance(p, dict) and p.get("title")]
+        return {"question": question, "retrieval": False, "sources": [], "entities": [],
+                "answer": str(reply.get("answer", "")).strip(), "revised": False, "claims": [],
+                "removed_claims": [], "checked_claims": [], "papers": papers}
 
 class CountingLLM:
     """Wraps the LLM to count calls per question."""
@@ -135,6 +184,9 @@ def build_agents(names, model):
     from pipeline.retriever import DenseRetriever
 
     llm = CountingLLM(LLM(model=model))
+    systems = [n for n in names if CONFIGS[n]["retriever"] is not None]
+    if not systems:
+        return {n: LLMOnly(llm) for n in names}, llm
     extractor = EntityExtractor(model_root=config.EXTRACTOR_DIR)
     dense = DenseRetriever().retrieve if any(CONFIGS[n]["retriever"] == "trained" for n in names) else None
     tfidf = tfidf_retriever() if any(CONFIGS[n]["retriever"] == "tfidf" for n in names) else None
@@ -147,6 +199,9 @@ def build_agents(names, model):
     agents = {}
     for name in names:
         c = CONFIGS[name]
+        if c["retriever"] is None:
+            agents[name] = LLMOnly(llm)
+            continue
         agents[name] = ScholarAgent(dense if c["retriever"] == "trained" else tfidf,
                                     extractor if c["entities"] else None, llm,
                                     verifier if c["verify"] else None,
@@ -280,7 +335,17 @@ def judge_config(name, answers, claims, judge, out_dir):
 # Scores (pure Python, testable without models)
 # ---------------------------------------------------------------------------
 
-def score(claims, answers, judgments):
+def gold_found(claim, result, titles):
+    """For a claim with gold evidence: whether the answer cites or names a gold paper (else None)."""
+    if not claim["evidence_docs"]:
+        return None
+    if result.get("retrieval", True):
+        return any(d in claim["evidence_docs"] for c in result["claims"] for d in c["doc_ids"])
+    gold = [titles[d] for d in claim["evidence_docs"] if d in titles]
+    return any(same_title(p["title"], g) for p in result.get("papers", []) for g in gold)
+
+
+def score(claims, answers, judgments, titles=None):
     """
     All measures for one configuration.
 
@@ -298,13 +363,20 @@ def score(claims, answers, judgments):
     acc_by_label = Counter(), Counter()
     agree = Counter()  # (verifier says support, judge says supported) -> count
     seconds, calls, revised, removed = [], [], 0, 0
+    found = found_n = 0
+    titles = titles or {}
+    has_retrieval = any(rec["result"].get("retrieval", True) for rec in answers.values())
 
     for cid, rec in answers.items():
         c, result = by_id.get(cid), rec["result"]
         if c is None:
             continue
         retrieved = {s["doc_id"] for s in result["sources"]}
-        if c["cited_docs"]:
+        g = gold_found(c, result, titles)
+        if g is not None:
+            found_n += 1
+            found += g
+        if c["cited_docs"] and result.get("retrieval", True):
             recall_n += 1
             recall_hits += bool(retrieved & set(c["cited_docs"]))
         if c["evidence_docs"]:
@@ -348,15 +420,17 @@ def score(claims, answers, judgments):
         "evidence_recall@k": rate(recall_hits, recall_n),
         "citation_precision": rate(cite_good, cite_n),
         "answer_accuracy": rate(acc_hits, acc_n),
+        "gold_paper_found": rate(found, found_n),
         "faithfulness": rate(faithful, final_claims),
-        "claims_per_answer": rate(final_claims, acc_n),
-        "empty_answers": rate(empty, acc_n),
+        "claims_per_answer": rate(final_claims, acc_n) if has_retrieval else None,
+        "empty_answers": rate(empty, acc_n) if has_retrieval else None,
         "revised_share": rate(revised, len(seconds)),
         "removed_claims": removed,
         "seconds_per_question": rate(sum(seconds), len(seconds)),
         "llm_calls_per_question": rate(sum(calls), len(calls)),
         "accuracy_by_label": {lab: rate(acc_by_label[1][lab], n) for lab, n in acc_by_label[0].items()},
-        "counts": {"recall": recall_n, "citations": cite_n, "judged": acc_n, "final_claims": final_claims},
+        "counts": {"recall": recall_n, "citations": cite_n, "judged": acc_n, "final_claims": final_claims,
+                   "gold_paper": found_n},
     }
     pairs = sum(agree.values())
     if pairs:
@@ -377,6 +451,7 @@ def score(claims, answers, judgments):
 
 def format_table(scores):
     rows = [("Evidence recall@k", "evidence_recall@k"), ("Citation precision", "citation_precision"),
+            ("Gold paper cited or named", "gold_paper_found"),
             ("Answer accuracy", "answer_accuracy"), ("Faithfulness", "faithfulness"),
             ("Claims per answer", "claims_per_answer"), ("Answers with no claims", "empty_answers"),
             ("Revised (share)", "revised_share"),
@@ -420,6 +495,32 @@ def write_judge_sample(answers, judgments, path, n=20, seed=0):
         writer.writerows(rows[:n])
 
 
+def label_judge_sample(path, ask=input, show=print):
+    """
+    Hand-label judge_sample.csv in the terminal, without showing the judge's verdict.
+    Saves after every answer; rows already labeled are skipped, so labeling can resume.
+    """
+    import textwrap
+
+    rows = list(csv.DictReader(open(path, encoding="utf-8")))
+    names = {"s": "supported", "c": "contradicted", "n": "not_addressed"}
+    todo = [r for r in rows if not r["human"].strip()]
+    show(f"{len(rows) - len(todo)} of {len(rows)} already labeled. Judge only from the abstract's text.")
+    for r in todo:
+        show(f"\n===== {rows.index(r) + 1} of {len(rows)} =====\nCLAIM: {r['claim']}\n\nABSTRACT:")
+        show(textwrap.fill(r["abstract"], 100))
+        answer = ""
+        while answer not in names:
+            answer = ask("\nDoes the abstract support the claim? "
+                         "s = supported, c = contradicted, n = not addressed: ").strip().lower()
+        r["human"] = names[answer]
+        with open(path, "w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+            writer.writeheader()
+            writer.writerows(rows)
+    show("All rows labeled. Now run with --agreement.")
+
+
 def judge_agreement(path):
     """Agreement of the judge with the filled-in 'human' column."""
     rows = [r for r in csv.DictReader(open(path, encoding="utf-8")) if r["human"].strip()]
@@ -441,11 +542,15 @@ def main():
     parser.add_argument("--model", default=config.OPENAI_MODEL, help="Generator model")
     parser.add_argument("--judge-model", default="gpt-6.2-sol", help="Judge model (stronger than the generator)")
     parser.add_argument("--run-name", default=None, help="Output folder name (default: n<N>_seed<S>)")
+    parser.add_argument("--label", action="store_true", help="Hand-label judge_sample.csv in the terminal")
     parser.add_argument("--agreement", action="store_true", help="Report judge agreement from judge_sample.csv")
     args = parser.parse_args()
 
     out_dir = OUT_ROOT / (args.run_name or f"n{args.n}_seed{args.seed}")
     out_dir.mkdir(parents=True, exist_ok=True)
+    if args.label:
+        label_judge_sample(out_dir / "judge_sample.csv")
+        return
     if args.agreement:
         n, agree = judge_agreement(out_dir / "judge_sample.csv")
         print(f"Judge agrees with the human labels on {agree} of {n} checked decisions.")
@@ -460,13 +565,14 @@ def main():
     claims = draw(load_claims(), args.n, args.seed)
     print(f"{len(claims)} SciFact dev claims: {dict(Counter(c['label'] for c in claims))}")
 
+    titles = load_titles()
     agents, llm = build_agents(names, args.model)
     judge = LLM(model=args.judge_model)
     scores = {}
     for name in names:
         answers = run_config(name, agents[name], llm, claims, out_dir)
         judgments = judge_config(name, answers, claims, judge, out_dir)
-        scores[name] = score(claims, answers, judgments)
+        scores[name] = score(claims, answers, judgments, titles)
         if name == "full":
             write_judge_sample(answers, judgments, out_dir / "judge_sample.csv")
 
