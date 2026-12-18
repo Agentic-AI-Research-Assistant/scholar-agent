@@ -1,0 +1,17 @@
+                                    full         tfidf   no_entities     no_verify
+Evidence recall@k                  0.830         0.710         0.830         0.830
+Citation precision                 0.692         0.552         0.706         0.681
+Answer accuracy                    0.660         0.610         0.690         0.750
+Faithfulness                       0.961         0.969         0.971         0.957
+Claims per answer                  2.050         1.940         2.080         2.560
+Answers with no claims             0.300         0.350         0.290         0.250
+Revised (share)                    0.250         0.220         0.320         0.000
+Seconds per question              11.122        13.885        16.742        12.731
+LLM calls per question             2.500         2.440         2.640         2.000
+Questions                            100           100           100           100
+
+Verifier against the judge, full system: 391 claim-abstract pairs it checked, 339 supported and 52 unsupported by the judge
+  agreement                       0.650
+  supported pairs it rejected     0.277
+  unsupported pairs it caught     0.173
+  precision of its SUPPORT        0.851
